@@ -46,23 +46,24 @@ TMGTOPIC ;KT - Topic Routines; 9/1/26
  ;
 TOPICCMD(TMGRESULT,TMGDFN,TMGDUZ,PARAMS,SDT,EDT,DATA)  ;" RPC: TMG RPC THREAD/TOPIC CMD  ;"//kt //codex 2026-10-25
   ;"Purpose: This routine will run commands as supplied in PARAMS
-  ;"Input: TMGDFN -- PATIENT IEN
+  ;"Input: TMGRESULT -- OUT Parameter, see below
+  ;"       TMGDFN -- PATIENT IEN
   ;"       TMGDUZ -- User entry in NEW PERSON file.  
   ;"       PARAMS - Command to run. Format: CMD:<data>^<data>^<data>...
   ;"       SDT - Start Date FMDT -- OPTIONAL.  Default=0
   ;"       EDT - End Date FMDT -- OPTIONAL.  Default=9999999
   ;"       DATA -- OPTIONAL.  Used by various commands, see formatting below
   ;"                 DATA(#)=<TEXT LINE>
-  ;"       
-  ;"Result: TMGRESULT: Array.  TMGRESULT(0)=1^OK,  OR -1^ERROR MESSAGE.
+  ;"Result: none.         
+  ;"Output: TMGRESULT: Array.  TMGRESULT(1)=1^OK,  OR -1^ERROR MESSAGE.
   ;"         TMGRESULT(#)=<RESULTS>  See details per command.
   ;"COMMANDS: 
   ;"  CMD="LIST":
-  ;"     PARAMS: (NOT USED)
+  ;"     PARAMS_DATA: (NOT USED)
   ;"     SDT,EDT:  Filters data to only if has info in date range (or default values) 
   ;"     RESULT  TMGRESULT(#)=<topicSubIEN22719.21>^<LastUsed_FMDT>^<topic name>^<HIDDEN>^<USER DATA> <-- zero node here, so any additional 0 node fields will show up too. 
   ;"  CMD="GET1":  
-  ;"     PARAMS: SUBIEN22719.21
+  ;"     PARAMS_DATA: SUBIEN22719.21
   ;"     SDT,EDT:  Filters data in topic thread to only those in in date range (or default values) 
   ;"     RESULT: TMGRSULT(1)="1^OK" OR "-1^ErrorMessage"
   ;"             TMGRESULT(#)=0^<TOPIC NAME>^<HIDDEN>^<USER DATA>  
@@ -70,40 +71,40 @@ TOPICCMD(TMGRESULT,TMGDFN,TMGDUZ,PARAMS,SDT,EDT,DATA)  ;" RPC: TMG RPC THREAD/TO
   ;"             TMGRESULT(#)=1^<FMDT>^<IEN8925>^<HIDDEN>^<USER DATA>    <-- '1' indicates start of document text
   ;"             TMGRESULT(#)=2^<line of text>    <-- '2' (may be multiple) gives lines of text until next '1' node
  ;"  CMD="GET CURATED":
- ;"     PARAMS: SUBIEN22719.21
+ ;"     PARAMS_DATA: SUBIEN22719.21
  ;"     RESULT: TMGRESULT(1)="1^OK" OR "-1^ErrorMessage"
  ;"             TMGRESULT(#)=0^<TOPIC NAME>^<CURATED SOURCE TIU IEN>^<CURATED SOURCE FMDT>
  ;"             TMGRESULT(#)=2^<line of CURATED TEXT>  <-- may be multiple
   ;"  CMD="RENAME":  ; //kt //codex 9/24/26
-  ;"     PARAMS PIECE#1: <IEN22719.21>  <-- topic IEN  ; //kt //codex 9/24/26
-  ;"     PARAMS PIECE#2: <new topic name>  <-- up to 180 chars; no ^ allowed.  ; //kt //codex 9/24/26
+  ;"     PARAMS_DATA PIECE#1: <IEN22719.21>  <-- topic IEN  ; //kt //codex 9/24/26
+  ;"     PARAMS_DATA PIECE#2: <new topic name>  <-- up to 180 chars; no ^ allowed.  ; //kt //codex 9/24/26
   ;"  CMD="ADD TOPIC":
-  ;"     PARAMS PIECE#1: <topic name>  <-- up to 180 chars; must be case-insensitively unique; no ^ allowed.
+  ;"     PARAMS_DATA PIECE#1: <topic name>  <-- up to 180 chars; must be case-insensitively unique; no ^ allowed.
   ;"     RESULT: TMGRESULT(1)="1^<new IEN22719.21>" OR "-1^<ErrorMessage>"
   ;"  CMD="DEL TOPIC":
-  ;"     PARAMS PIECE#1: <IEN22719.21>  <-- topic IEN
+  ;"     PARAMS_DATA PIECE#1: <IEN22719.21>  <-- topic IEN
  ;"  CMD="DEL 1 TOPIC ENTRY":
- ;"     PARAMS PIECE#1: <IEN22719.21>  <-- topic IEN
- ;"     PARAMS PIECE#2: <FMDT>  <-- deletes the first matching DATETIME subentry, by sub-IEN
+ ;"     PARAMS_DATA PIECE#1: <IEN22719.21>  <-- topic IEN
+ ;"     PARAMS_DATA PIECE#2: <FMDT>  <-- deletes the first matching DATETIME subentry, by sub-IEN
  ;"  CMD="ADD 1 TOPIC ENTRY":
- ;"     PARAMS PIECE#1: <IEN22719.21>  <-- topic IEN
- ;"     PARAMS PIECE#2: <FMDT>  <-- must not already exist in this topic
+ ;"     PARAMS_DATA PIECE#1: <IEN22719.21>  <-- topic IEN
+ ;"     PARAMS_DATA PIECE#2: <FMDT>  <-- must not already exist in this topic
  ;"     DATA(#)=<TEXT LINE>  <-- initial entry text; may be empty
  ;"  CMD="SET 1 TOPIC ENTRY TEXT":
-  ;"     PARAMS PIECE#1: <IEN22719.21>  <-- topic IEN
-  ;"     PARAMS PIECE#2: <FMDT>  <-- targets the first matching DATETIME subentry, by sub-IEN
+  ;"     PARAMS_DATA PIECE#1: <IEN22719.21>  <-- topic IEN
+  ;"     PARAMS_DATA PIECE#2: <FMDT>  <-- targets the first matching DATETIME subentry, by sub-IEN
   ;"     DATA(#)=<TEXT LINE>  <-- replaces the entry text; an empty DATA array clears the text
   ;"  CMD="SET TOPIC HIDDEN":
-  ;"     PARAMS PIECE#1: <IEN22719.21>
-  ;"     PARAMS PIECE#2: 'Y' or ''  <-- NOTE: not 'N' or 'NO', just ''
+  ;"     PARAMS_DATA PIECE#1: <IEN22719.21>
+  ;"     PARAMS_DATA PIECE#2: 'Y' or ''  <-- NOTE: not 'N' or 'NO', just ''
   ;"  CMD="SET TOPIC USER DATA":
-  ;"     PARAMS PIECE#1: <IEN22719.21>
-  ;"     PARAMS PIECE#2: <VALUE FOR USER DATA>  <-- up to 64 chars.  
+  ;"     PARAMS_DATA PIECE#1: <IEN22719.21>
+  ;"     PARAMS_DATA PIECE#2: <VALUE FOR USER DATA>  <-- up to 64 chars.  
   ;"  CMD="SET TOPIC LINKED TABLES":
-  ;"     PARAMS PIECE#1: <IEN22719.21>
-  ;"     PARAMS PIECE#2: <IEN22708>^@<IEN22708>^<IEN22708>^...  <--- If entry is @<IEN22708>, then this means to DELETE that IEN  
+  ;"     PARAMS_DATA PIECE#1: <IEN22719.21>
+  ;"     PARAMS_DATA PIECE#2: <IEN22708>^@<IEN22708>^<IEN22708>^...  <--- If entry is @<IEN22708>, then this means to DELETE that IEN  
   ;"  CMD="SET TOPIC MULTI":  
-  ;"     PARAMS -- not used.  Instead multiple entries can be found in DATA array
+  ;"     PARAMS_DATA -- not used.  Instead multiple entries can be found in DATA array
   ;"     DATA -- Format:
   ;"         DATA(#)="IEN=<IEN22719.21>"  <-- topic IEN until another is specified
   ;"         DATA(#)="FMDT=<FMDT>"  <-- FMDT until another is specified (or new IEN entry encountered)
@@ -112,30 +113,34 @@ TOPICCMD(TMGRESULT,TMGDFN,TMGDUZ,PARAMS,SDT,EDT,DATA)  ;" RPC: TMG RPC THREAD/TO
   ;"         DATA(#)="HIDDEN=<VALUE>"  VALUE should be 'YES' or 'Y' or ''  <-- OPTIONAL
   ;"         DATA(#)="USER DATA=<VALUE>"  VALUE should be up to 64 chars.  <-- OPTIONAL  
   ;"  CMD="SET TOPIC FMDT ENTRY HIDDEN":
-  ;"     PARAMS PIECE#1: <IEN22719.21>  <-- topic IEN
-  ;"     PARAMS PIECE#2: <FMDT>
-  ;"     PARAMS PIECE#3: 'Y' or ''  <-- NOTE: not 'N' or 'NO', just ''
+  ;"     PARAMS_DATA PIECE#1: <IEN22719.21>  <-- topic IEN
+  ;"     PARAMS_DATA PIECE#2: <FMDT>
+  ;"     PARAMS_DATA PIECE#3: 'Y' or ''  <-- NOTE: not 'N' or 'NO', just ''
   ;"  CMD="SET TOPIC FMDT ENTRY USER DATA":
-  ;"     PARAMS PIECE#1: <IEN22719.21>  <-- topic IEN
-  ;"     PARAMS PIECE#2: <FMDT>
-  ;"     PARAMS PIECE#3: <VALUE FOR USER DATA>  <-- up to 64 chars.
+  ;"     PARAMS_DATA PIECE#1: <IEN22719.21>  <-- topic IEN
+  ;"     PARAMS_DATA PIECE#2: <FMDT>
+  ;"     PARAMS_DATA PIECE#3: <VALUE FOR USER DATA>  <-- up to 64 chars.
   ;"  CMD="MERGE TOPICS":
-  ;"     PARAMS PIECE#1: Destination record <IEN22719.21>  <-- Destination topic IEN
-  ;"     PARAMS PIECE#2: Source record <IEN22719.21)  <-- Source topic IEN 
-  ;"     PARAMS PIECE#3...: Source record <IEN22719.21)  <-- Source topic IEN 
+  ;"     PARAMS_DATA PIECE#1: Destination record <IEN22719.21>  <-- Destination topic IEN
+  ;"     PARAMS_DATA PIECE#2: Source record <IEN22719.21)  <-- Source topic IEN 
+  ;"     PARAMS_DATA PIECE#3...: Source record <IEN22719.21)  <-- Source topic IEN 
   ;"     ... repeat as many as needed.  
   ;"  CMD="LIST TABLES":
   ;"     RESULT: TMGRESULT(1)="1^OK"
   ;"             TMGRESULT(#)=<table name>^<IEN22708>, starting at node 2
   ;"  CMD="GET TABLES AS DATA":
-  ;"     PARAMS PIECE#1: <Table Name>
-  ;"     PARAMS PIECE#2: <Table Name> 
+  ;"     PARAMS_DATA PIECE#1: <Table Name>
+  ;"     PARAMS_DATA PIECE#2: <Table Name> 
   ;"     ... repeat as many as needed.  
   ;"     RESULT: TMGRSULT(1)="1^OK" OR "-1^ErrorMessage"
   ;"             TMGRESULT(#)=1^<TABLE NAME>     <-- '1' indicates start of a table grouping.  
   ;"             TMGRESULT(#)=2^<line of text>   <-- '2' (may be multiple) gives lines of text from table until next '1' node
+  ;"  CMD="SAVE DIAGNOSTIC":  ;"//kt //codex 2026-11-19
+  ;"     PARAMS_DATA: TEXT-SECTIONS-V1
+  ;"     DATA(#)=ordered diagnostic text lines; written verbatim to a text file
+  ;"     RESULT: 1^OK followed by the saved filename, or -1^error message
   ;"  CMD="SET TABLE DATA":
-  ;"     PARAMS PIECE#1: <IEN22708>  <-- table definition IEN
+  ;"     PARAMS_DATA PIECE#1: <IEN22708>  <-- table definition IEN
   ;"     DATA(#)=<TEXT LINE>  <-- complete replacement table text; an empty DATA array clears the text
   ;"     RESULT: TMGRESULT(1)="1^<IEN22729>^<FMDT>" OR "-1^ErrorMessage"
   ;
@@ -163,6 +168,8 @@ TOPICCMD(TMGRESULT,TMGDFN,TMGDUZ,PARAMS,SDT,EDT,DATA)  ;" RPC: TMG RPC THREAD/TO
   . SET TMGRESULT(1)="-1^Numeric patient ID (DFN) not provided"
   SET PARAMS=$GET(PARAMS)
   NEW CMD SET CMD=$PIECE(PARAMS,":",1),PARAMS=$PIECE(PARAMS,":",2,999)
+  IF CMD="SAVE DIAGNOSTIC" DO  GOTO TPCDN  ;"//kt //codex 2026-11-19
+  . DO SAVEDIAG(.TMGRESULT,PARAMS,.DATA)  ;"//kt //codex 2026-11-19
   IF CMD="LIST" DO  GOTO TPCDN
   . DO TOPICLST(.TMGRESULT,TMGDFN,SDT,EDT)  ;"Get lists of all topics for patient.
   IF CMD="GET1" DO  GOTO TPCDN
@@ -195,6 +202,33 @@ TOPICCMD(TMGRESULT,TMGDFN,TMGDUZ,PARAMS,SDT,EDT,DATA)  ;" RPC: TMG RPC THREAD/TO
 TPCDN;  
   QUIT
   ;"    
+ ;"=======================================================================
+SAVEDIAG(OUT,FORMAT,DATA) ;"Save client topic synchronization diagnostic text.
+  ;"//kt //codex added entire procedure 2026-11-19
+  ;"Input: OUT -- PASS BY REFERENCE, output array. OUT(1)=1^OK or -1^error.
+  ;"              On success OUT(2)=the saved filename (snapshot identifier).
+  ;"       FORMAT -- Required; must be TEXT-SECTIONS-V1.
+  ;"       DATA -- PASS BY REFERENCE. DATA(#)=client text line, in order.
+  ;"               Lines are copied without interpreting their contents.
+  ;"Result: none. Writes one file under /opt/worldvista/EHR/tmp/topics_diagnostics/.
+  NEW PATH,FNAME,STEM,IDX,COUNT,LINES,OK,SEQ
+  KILL OUT SET OUT(1)="-1^Unable to save topic diagnostic"
+  IF $GET(FORMAT)'="TEXT-SECTIONS-V1" SET OUT(1)="-1^Unsupported diagnostic format" QUIT
+  SET IDX="",COUNT=0
+  FOR  SET IDX=$ORDER(DATA(IDX)) QUIT:IDX=""  DO
+  . IF $DATA(DATA(IDX))#2=0 QUIT
+  . SET COUNT=COUNT+1,LINES(COUNT)=DATA(IDX)
+  IF COUNT=0 SET OUT(1)="-1^No diagnostic data received" QUIT
+  SET PATH="/opt/worldvista/EHR/tmp/topics_diagnostics/"
+  SET STEM="topic_"_$PIECE($HOROLOG,",",1)_"_"_$PIECE($HOROLOG,",",2)_"_"_$JOB
+  SET SEQ=0
+  FOR  DO  QUIT:$ZSEARCH(PATH_FNAME)=""
+  . SET SEQ=SEQ+1,FNAME=STEM_"_"_SEQ_".txt"
+  SET OK=$$ARR2HFS^TMGIOUT3("LINES",PATH,FNAME)
+  IF OK'=1 SET OUT(1)="-1^Could not write diagnostic file in "_PATH QUIT
+  SET OUT(1)="1^OK",OUT(2)=FNAME
+  QUIT
+  ;
  ;"=======================================================================
 VALIDAUTHOR(OUT,TMGDUZ) ;"Validate the explicitly supplied CPRS author DUZ for a dated-entry edit.
   ;"//kt //codex added entire function 2026-10-25

@@ -288,7 +288,7 @@ GETRPTDT(OUT,TMGDFN,EDT,SDT) ;"
   . . . NEW TMP SET TMP(1)=COMMENT
   . . . DO GARBLEPTNAME^TMGMISC4("TMP",TMGDFN)
   . . . SET COMMENT=$GET(TMP(1))
-  . . SET OUT(IDX)="<tr><td colspan=""6"">"_COMMENT_"</td></tr>",IDX=IDX+1
+  . . SET OUT(IDX)="<tr><td colspan=""6""><pre style=""margin:0;font-size:13px;"">"_COMMENT_"</pre></td></tr>",IDX=IDX+1  ;"//kt //codex 11/22/26 Preserve lab comment alignment
   . ;"SET OUT(3)=$G(ARRAY(1))
   . ;"//kt //codex prior active table close block 11/17/26 --
   . ;SET OUT(IDX)="</td></tr></table><br>",IDX=IDX+1
