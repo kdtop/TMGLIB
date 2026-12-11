@@ -24,7 +24,13 @@ TMGRX008 ;TMG/kst/Patient medication listing code; 8/6/25
  ;"Uses:  
  ;"=======================================================================
  ; 
-CONSOLE  ;"
+;"//kt //codex prior active CONSOLE entry point block 2026-12-10 --
+;CONSOLE  ;"
+;"//kt //codex end prior active CONSOLE entry point block 2026-12-10 --
+CONSOLE(STARTLINE)  ;"//kt //codex 2026-12-10
+  ;"Input: STARTLINE -- Optional positive line number to highlight on entry.
+  ;"                   Defaults to the saved cursor position, or 5 if none.
+  ;"Result: none. Saves the final cursor position on exit.
   NEW MASTERREF,DONEREF,DELREF,CURREF
   DO GETREFS^TMGRX002(.MASTERREF,.DONEREF,.DELREF,.CURREF) 
   NEW MENU,IDX,OPTION
@@ -38,7 +44,13 @@ CONSOLE  ;"
   SET OPTION("ENDSTOP SCROLLING")=0 ;"no end stop
   SET OPTION("MULTISEL")=1
   SET OPTION("MULTISEL","KEYS","F1")=""   ;"<--- NOTE: F1 handled by scroller, not by event handlers below
-  NEW HIGHLINE SET HIGHLINE=+$GET(^TMG("TMP","SETTINGS","CONSOLE^TMGRX008"))
+  ;"//kt //codex prior active CONSOLE cursor initialization block 2026-12-10 --
+  ;NEW HIGHLINE SET HIGHLINE=+$GET(^TMG("TMP","SETTINGS","CONSOLE^TMGRX008"))
+  ;"//kt //codex end prior active CONSOLE cursor initialization block 2026-12-10 --
+  ;"//kt //codex begin mod 2026-12-10 --
+  NEW HIGHLINE SET HIGHLINE=+$GET(STARTLINE)
+  IF HIGHLINE'>0 SET HIGHLINE=+$GET(^TMG("TMP","SETTINGS","CONSOLE^TMGRX008"))
+  ;"//kt //codex end mod 2026-12-10 --
   IF HIGHLINE=0 SET HIGHLINE=5
   SET OPTION("HIGHLINE")=HIGHLINE
   ;                           

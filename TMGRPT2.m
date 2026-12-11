@@ -516,9 +516,11 @@ RTFFMT(TMGRESULT,DATA,SORT)  ;"
   . . . . SET ICDSTR=ICDSTR_"- "_ICDDEF
   . . . . SET ICDARR("   -> {\i "_ICDSTR_" } \line")=""
   . . . ELSE  IF ITEM["Bill with CPT" DO
-  . . . . SET CPTARR("   {\f1 [_] }  -> {\i "_$P(ITEM,"Bill with CPT",2)_" } \line")=""
+  . . . . ;"original //kt 12/4/26 --> SET CPTARR("   {\f1 [_] }  -> {\i "_$P(ITEM,"Bill with CPT",2)_" } \line")=""
+  . . . . SET CPTARR("   [_]   -> {\i "_$P(ITEM,"Bill with CPT",2)_" } \line")=""
   . . . ELSE  DO
-  . . . . SET OTHERARR("   {\f1 [_] }  -> {\i "_ITEM_" } \line")=""
+  . . . . ;"original //kt 12/4/26 --> SET OTHERARR("   {\f1 [_] }  -> {\i "_ITEM_" } \line")=""
+  . . . . SET OTHERARR("   [_]   -> {\i "_ITEM_" } \line")=""
   . . . ;"SET LINE=LINE+1
   . . . ;"SET TMGRESULT(LINE)="   {\f1 [_] } "_Y_" -> {\i "_ITEM_" } \line"
   . IF $D(CPTARR) DO    ;"ADDED NEW CONDITIONAL 8/22/23

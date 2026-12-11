@@ -43,5 +43,8 @@ HNDLALERT  ;
   KILL @MASTERREF
   WRITE !,!,"Gathering Patient Medication Information...",! 
   DO CUSTLIST^TMGRX002(MASTERREF,SDT,EDT,.OPT)
-  DO CONSOLE^TMGRX008
+  ;"//kt //codex prior active HNDLALERT console call block 2026-12-10 --
+  ;DO CONSOLE^TMGRX008
+  ;"//kt //codex end prior active HNDLALERT console call block 2026-12-10 --
+  DO CONSOLE^TMGRX008(1)  ;"//kt //codex 2026-12-10
   QUIT
