@@ -205,15 +205,6 @@ TABLMODE(LABEL) ;"Return mode of table.
     SET RESULT=$PIECE(ZN,"^",5) IF RESULT="" SET RESULT=0
 TBLMODE QUIT RESULT
     ;    
-  ;"DELOLD(ARRAY) ;"Remove old, unwanted entries in table.
-  ;"    KILL ARRAY("KEY-VALUE","TDAP / TD")
-  ;"    KILL ARRAY("KEY-VALUE","TD")
-  ;"    KILL ARRAY("KEY-VALUE","PNEUMOVAX")  ;"Get re-added /refreshed in STUBRECS
-  ;"    KILL ARRAY("KEY-VALUE","ZOSTAVAX")
-  ;"    KILL ARRAY("KEY-VALUE","TDAP")              
-  ;"    KILL ARRAY("KEY-VALUE","HEPATITIS C SCREEN")
-  ;"    QUIT
-  ;"    ;
 GETTABL1(TMGDFN,LABEL,ARRAY,OPTION) ;
     ;"Purpose: A call point for TIU objects, to return a table comprised from 1 prior table.
     ;"NOTE: This type of table just gets the *LAST* table found (not a compilation)
@@ -225,12 +216,9 @@ GETTABL1(TMGDFN,LABEL,ARRAY,OPTION) ;
     ;"       OPTION("DT")=FMDT <-- if present, then table is to be returns AS OF given date
     ;"Result: outputs string of result, with CRLF's as needed for multiple lines
 GT1 NEW RESULT SET RESULT=""
-    ;"Note: the MEDICATIONS table is now a Lab&Comment table, so should is typically handled in $$GETTABLX.
-    ;"//kt 1/15/17 --> IF LABEL["MEDICATIONS" SET RESULT=$$GMEDTABL(TMGDFN,LABEL,.ARRAY) GOTO GT1DONE
     IF $GET(LABEL)="" GOTO GT1DONE
     NEW SPACES SET SPACES=""
     DO GETSPECL^TMGTIUO4(TMGDFN,LABEL,"BLANK_LINE",48,.ARRAY,1,.SPACES,.OPTION)  ;"mode 1 = only last table; 2=compile
-    ;"DO DELOLD(.ARRAY)  <-- no longer needed.  
     DO WRAPMISC(.ARRAY)  ;"4/12/22
     SET RESULT=SPACES_"-- "_LABEL_" ---------"_$CHAR(13)_$CHAR(10)
     DO STUBRECS(.TMGDFN,.ARRAY,LABEL)
@@ -264,7 +252,8 @@ TOKILL(LINE,LABEL,KILLARRAY)  ;
     NEW HEADER SET HEADER=""
     FOR  SET HEADER=$ORDER(KILLARRAY(HEADER)) QUIT:HEADER=""  DO
     . NEW LINEHEADER 
-    . IF LINE["=" SET LINEHEADER=$P(LINE,"=",1)
+    . IF $$ROWPIVOT^TMGTIUO5(LINE)=" ->" SET LINEHEADER=$P(LINE," ->",1)
+    . ELSE  IF LINE["=" SET LINEHEADER=$P(LINE,"=",1)
     . ELSE  IF LINE[":" SET LINEHEADER=$P(LINE,":",1)
     . ELSE  SET LINEHEADER=""
     . SET LINEHEADER=$$UP^XLFSTR($$TRIM^XLFSTR(LINEHEADER))
@@ -280,7 +269,7 @@ GETTABLX(TMGDFN,LABEL,ARRAY,OPTION) ;
     ;"              OPTION("DT")=FMDT <-- if present, then table is to be returns AS OF given date
     ;"       OPTION("ALL NOTES")=0 or 1  <- Use all notes (as
     ;"                               opposed to only completed notes)
-    ;"            OPTION("DIRECT HTML INSERTION")=1  <-- Output should be ready to insert directly into HTML DOM
+    ;"       OPTION("DIRECT HTML INSERTION")=1  <-- Output should be ready to insert directly into HTML DOM
     ;"                    Note: so far, only implemented with LABCMTBL
     ;"Note: If table label matches a Reminder Dialog type table, then handling shunted elsewhere.
     ;"NOTE: This uses globally scoped variable (optional) TMGCPRSHTMLMODE

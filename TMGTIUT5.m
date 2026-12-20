@@ -561,7 +561,7 @@ HNDLMAMMO(IEN8925)  ;"Handle mammogram type notes, if needed.
   . DO POST^TIUCNSLT(IEN8925,"COMPLETED")
   QUIT
   ;
-TABLDATA(IEN8925)  ;"POPULATE TMG TABLE DATA FILE
+TABLDATA(IEN8925)  ;"POPULATE TMG TABLE DATA FILE, and sometimes TMG PATIENT DISCRETE TABLE DATA
   ;"Purpose: This routine will search the note for any tables (as defined in the 
   ;"     TMG TIU PXRM TABLE file). For each one found, an entry will be created
   ;"     or updated to reflect the most recent note location for each table
@@ -577,7 +577,7 @@ TABLDATA(IEN8925)  ;"POPULATE TMG TABLE DATA FILE
   . NEW LINETEXT SET LINETEXT=$GET(^TIU(8925,IEN8925,"TEXT",LINEIDX,0))
   . SET NOTETEXT=NOTETEXT_LINETEXT
   ;"Cycle through tables to see which ones are found inside the note text
-  NEW TABLEIEN,TABLETITLE,TBLARRAY
+  NEW TABLEIEN,TABLETITLE,TBLARRAY,DISCRETE
   SET TABLETITLE=""
   FOR  SET TABLETITLE=$ORDER(^TMG(22708,"B",TABLETITLE)) QUIT:TABLETITLE=""  DO
   . SET TABLEIEN=$ORDER(^TMG(22708,"B",TABLETITLE,0))
@@ -585,8 +585,10 @@ TABLDATA(IEN8925)  ;"POPULATE TMG TABLE DATA FILE
   . IF TABLEHEAD="" SET TABLEHEAD=$PIECE($GET(^TMG(22708,TABLEIEN,0)),"^",1)
   . SET TABLEHEAD="["_TABLEHEAD_"]"  
   . NEW TBLHEAD2 SET TBLHEAD2=$$REPLSTR^TMGSTUT3(TABLEHEAD," ","&nbsp;")  ;"SOMETIMES SPACE IS CHANGED TO &nbsp; 
-  . IF (NOTETEXT[TABLEHEAD)!(NOTETEXT[TBLHEAD2) DO
-  . . SET TBLARRAY(TABLEIEN)=TABLEHEAD
+  . NEW POS,POS2
+  . SET POS=$FIND(NOTETEXT,TABLEHEAD),POS2=$FIND(NOTETEXT,TBLHEAD2)
+  . IF POS2>0,(POS=0!(POS2<POS)) SET POS=POS2
+  . IF POS>0 SET TBLARRAY(TABLEIEN)=TABLEHEAD,TBLARRAY(TABLEIEN,"POSITION")=POS
   KILL NOTETEXT  ;"free up some memory, could be quite large.  //kt 10/6/26
   ;"STORE TABLES INTO 22729
   ;"//kt start mod 10/6/26 --- 
@@ -647,11 +649,17 @@ TABLDATA(IEN8925)  ;"POPULATE TMG TABLE DATA FILE
   . IF $$XTRCTREF^TMGTIUO5(REF,TABLEHEAD,"BLANK_LINE",.TMGTEXT,,ISHTML)=0 DO  QUIT
   . . DO SETALRT("Unable to extract table text for 22729 IEN "_IEN22729_".",IEN8925)
   . KILL TMGTEXT(0)  ;"(0) is an array length indicator.  
+  . DO COLLECT^TMGDAT02(TMGDFN,TBLIDX,TBLARRAY(TBLIDX,"POSITION"),.TMGTEXT,.DISCRETE)
   . SET TMGIENS=IEN22729_","
   . DO WP^DIE(22729,TMGIENS,1,"K","TMGTEXT","TMGMSG")
   . IF $DATA(TMGMSG("DIERR")) DO  QUIT
   . . DO SETALRT("Unable to file table text for 22729 IEN "_IEN22729_": "_$$GETERRST^TMGDEBU2(.TMGMSG),IEN8925)
   . ;"//kt end mod
+  IF $DATA(DISCRETE) DO
+  . NEW ERRORS,IDX
+  . DO PUSHNOTE^TMGDAT02(TMGDFN,IEN8925,.DISCRETE,.ERRORS)
+  . SET IDX=0
+  . FOR  SET IDX=$ORDER(ERRORS(IDX)) QUIT:IDX'>0  DO SETALRT(ERRORS(IDX),IEN8925,22730.5)
 TDDn  QUIT
   ;"
 FIXTABLETEXT(SDT,EDT) ;"//kt //codex added entire function 10/6/26
@@ -711,8 +719,8 @@ FIXTABLETEXT(SDT,EDT) ;"//kt //codex added entire function 10/6/26
   . WRITE !
   QUIT
   ;"
-SETALRT(ERRTEXT,IEN8925) ;
-    ;"Purpose: Set up alerts for error handling of 22729 storing process
+SETALRT(ERRTEXT,IEN8925,FILE) ;
+    ;"Purpose: Report table storage errors. FILE defaults to 22729.
     ;"Input: ERRTEXT -- Text of error.
     ;"   AMSG -- Additional message, IF any.
     ;"Results: NONE:
@@ -726,9 +734,9 @@ SETALRT(ERRTEXT,IEN8925) ;
     SET XQA("LA7V IPL")=""
     SET XQA(150)=""   ;"//to Kevin Toppenberg (168)
     SET XQADATA=$J_"^"_NOWH_"^"_+$GET(IEN8925)  
-    SET XQAID="TMG-22729"
+    SET FILE=$GET(FILE,22729),XQAID="TMG-"_FILE
     SET XQAROU="HNDLERR^TMGTIUT5"
-    SET XQAMSG="Error storing data into file 22729 during Post-Signature process"
+    SET XQAMSG="Error storing data into file "_FILE_" during Post-Signature process"
     SET ^TMG("TMP","TMGTIUT5",$J,NOWH,"ERROR")=ERRTEXT
     ;"SET ^TMG("TMP","TMGTIUT5","$H",NOWH,$J)=""
     NEW TEMP SET TEMP=$$SETUP1^XQALERT

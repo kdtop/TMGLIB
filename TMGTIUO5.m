@@ -382,6 +382,7 @@ MERGEIN(PARTARRAY,MASTERARRAY) ;"MERGE INTO
   ;"         And the allowed format for LABEL <--> VALUE will be:
   ;"                 Label = value      or
   ;"                 Label : value
+  ;"                 Label -> value
   ;"
   ;"Output: MASTERARRAY will be filled as follows:
   ;"         MASTERARRAY(Seq#)="text line"
@@ -393,8 +394,9 @@ MERGEIN(PARTARRAY,MASTERARRAY) ;"MERGE INTO
   NEW LINENUM SET LINENUM=0
   FOR  SET LINENUM=$ORDER(PARTARRAY(LINENUM)) QUIT:(+LINENUM'>0)  DO
   . NEW LINE SET LINE=$GET(PARTARRAY(LINENUM))
-  . IF (LINE["=")!(LINE[":") DO
-  . . DO SETKEYVL(LINE,.MASTERARRAY)  
+  . NEW PIVOT SET PIVOT=$$ROWPIVOT(LINE)
+  . IF PIVOT'="" DO
+  . . DO SETKEYVL(LINE,.MASTERARRAY,PIVOT)
   . . ;" NEW KEY,SHORTKEY,VALUE,PIVOT,P1,P2
   . . ;" SET P1=$FIND(LINE,"="),P2=$FIND(LINE,":")
   . . ;" IF P1>0 DO
@@ -443,20 +445,27 @@ SORTMARR(ARR)  ;"SPLIT MED ARRAY UP INTO LINES, AND KEY-VALUE PAIRS.
   . SET CT=CT+1,ARR(CT)=LINE
   QUIT
   ;
-SETKEYVL(LINE,ARR)  ;"SET KE-VALUE
-  ;"NOTE!!  ASSUMES (LINE["=")!(LINE[":")
-  NEW KEY,SHORTKEY,VALUE,PIVOT,P1,P2
-  SET P1=$FIND(LINE,"="),P2=$FIND(LINE,":")
-  IF P1>0 DO
-  . IF (P2>0)&(P2<P1) SET PIVOT=":"
-  . ELSE  SET PIVOT="="
-  ELSE  SET PIVOT=":"
+ROWPIVOT(LINE) ;" Return the first table row separator, if present.
+  NEW EQUAL,COLON,ARROW
+  SET EQUAL=$FIND(LINE,"=")-1,COLON=$FIND(LINE,":")-1
+  ;" The appended space also accepts an empty discrete value after trimming.
+  SET ARROW=$FIND(LINE_" "," -> ")-4
+  IF ARROW>0,(EQUAL<1!(ARROW<EQUAL)),(COLON<1!(ARROW<COLON)) QUIT " ->"
+  IF EQUAL>0,(COLON<1!(EQUAL<COLON)) QUIT "="
+  IF COLON>0 QUIT ":"
+  QUIT ""
+  ;
+SETKEYVL(LINE,ARR,PIVOT) ;" Store a key/value and its original line.
+  NEW KEY,SHORTKEY,VALUE
+  SET PIVOT=$GET(PIVOT)
+  IF PIVOT="" SET PIVOT=$$ROWPIVOT(LINE)
+  IF PIVOT="" SET PIVOT=":"
   SET KEY=$PIECE(LINE,PIVOT,1)
   SET SHORTKEY=$TRANSLATE(KEY,$CHAR(9)," ")
   SET SHORTKEY=$$UP^XLFSTR($$TRIM^XLFSTR(SHORTKEY))
   SET VALUE=$PIECE(LINE,PIVOT,2,999)
   SET VALUE=$$TRIM^XLFSTR(VALUE) ;"//kt 7/14/12
-  IF VALUE="" DO
+  IF VALUE="",PIVOT'=" ->" DO
   . SET VALUE="   "  ;Removed final period
   . SET LINE=LINE_"   ."
   SET ARR("KEY-VALUE",SHORTKEY)=VALUE

@@ -10,7 +10,7 @@ TMGDAT01 ;TMG/kst-Data storing functions;05/19/16
  ;"~--~--~--~--~--~--~--~--~--~--~--~--~--~--~--~--~--~--~--~--~--~--~--~--
  ;
 DBVALS(TMGRESULT,DATA)  ;
-  ;"Purpose:  Channel for reading/writing data to file 22729 (TMG PATIENT DISCRETE DATA)
+  ;"Purpose:  Channel for reading/writing data to file 22730 (TMG PATIENT DISCRETE DATA)
   ;"RESULT[0] = 1^OK  or -1^Error message
   ;"Format of DATA INCOMING...
   ;" DATA[0] = 'INFO^<DFN>^<IEN8925>^<DT>
@@ -162,7 +162,7 @@ SETVAL(OUT,LINE,ADFN,ADT,IEN8925) ;
   IF ISWP'=1 GOTO SVDN
   NEW SUBIEN SET SUBIEN=+$GET(TMGIEN(1))
   IF SUBIEN'>0 DO  GOTO SVDN
-  . SET STATUS="Unable to located IEN of added record in file #22729.01"
+  . SET STATUS="Unable to located IEN of added record in file #22730.01"
   NEW TMGWPARR DO SPLIT2AR^TMGSTUT2(VALUE,"{{LF}}",.TMGWPARR)
   KILL TMGMSG DO WP^DIE(22730.011,IENS,2,"K","TMGWPARR",TMGMSG)
   IF $DATA(TMGMSG("DIERR")) DO  GOTO SVDN
