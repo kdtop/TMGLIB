@@ -219,6 +219,7 @@ GT1 NEW RESULT SET RESULT=""
     IF $GET(LABEL)="" GOTO GT1DONE
     NEW SPACES SET SPACES=""
     DO GETSPECL^TMGTIUO4(TMGDFN,LABEL,"BLANK_LINE",48,.ARRAY,1,.SPACES,.OPTION)  ;"mode 1 = only last table; 2=compile
+    IF +$GET(OPTION("RAW TABLE ROWS")) SET RESULT=$$ARR2STR^TMGSTUT2(.ARRAY,$CHAR(13,10)) GOTO GT1DONE
     DO WRAPMISC(.ARRAY)  ;"4/12/22
     SET RESULT=SPACES_"-- "_LABEL_" ---------"_$CHAR(13)_$CHAR(10)
     DO STUBRECS(.TMGDFN,.ARRAY,LABEL)
@@ -266,6 +267,7 @@ GETTABLX(TMGDFN,LABEL,ARRAY,OPTION) ;
     ;"       LABEL -- the table label, e.g. MEDICATIONS
     ;"       ARRAY -- OPTIONAL.  PASS BY REFERENCE to get back array of data.
     ;"       OPTION -- OPTIONAL.
+    ;"              OPTION("RAW TABLE ROWS")=1 <-- return original saved rows in ARRAY(#).
     ;"              OPTION("DT")=FMDT <-- if present, then table is to be returns AS OF given date
     ;"       OPTION("ALL NOTES")=0 or 1  <- Use all notes (as
     ;"                               opposed to only completed notes)
@@ -289,6 +291,7 @@ GETTABLX(TMGDFN,LABEL,ARRAY,OPTION) ;
     IF '$DATA(OPTION("HTML")) SET OPTION("HTML")=$GET(TMGCPRSHTMLMODE,1) ;"<-- This will be set by a RPC called from CPRS during mode setting.
     IF $$SHOULDGARBLE^TMGMISC4(),(LABEL="[SOCIAL HX]")!(LABEL="[FAMILY HX]") DO  GOTO GTXDONE
     . SET RESULT="-- "_LABEL_" ---------"
+    IF +$GET(OPTION("RAW TABLE ROWS")) SET RESULT=$$GETTABL1(TMGDFN,LABEL,.ARRAY,.OPTION) GOTO GTXDONE
     NEW IRDLG SET IRDLG=$$ISREMDLG(LABEL) 
     IF IRDLG SET RESULT=$$RMDGTABL^TMGPXR02(TMGDFN,LABEL,,.ARRAY,.OPTION) GOTO GTXDONE
     NEW ILCMT SET ILCMT=$$ISLABCMT(LABEL)

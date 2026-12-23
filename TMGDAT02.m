@@ -32,21 +32,25 @@ DATACMD(TMGRESULT,TMGDFN,TMGDUZ,PARAMS,DATA,TMGDT)  ;
   ;"    PARAMS_DATA: Each piece is a desired Section name, or "*" for all 
   ;"    RESULT: TMGRESULT(#)="1^OK" OR "-1^ErrorMessage"
   ;"            TMGRESULT(#)=0^<SECTION NAME>  
-  ;"            TMGRESULT(#)=1^<KEY>^<VALUE> <-- as many as needed.      
+  ;"            TMGRESULT(#)=1^<KEY>^<VALUE>^<IENS> <-- as many as needed.      
   ;"            TMGRESULT(#)=0^<Section NAME>  
   ;"            TMGRESULT(#)= ... (repeat cycle as needed)
   ;"    Completed/amended notes are visible to all. UNSIGNED notes are visible
   ;"    only to their author (TMGDUZ). LIST shows shared values only.
+  ;"    LIST:* returns each visible history entry for a keyed value, including repeats.
+  ;"    A section-specific LIST returns all visible entries tied at each key's latest timestamp.
+  ;"    Keyless lines are returned as 1^!^<VALUE>, once per distinct text in each section.
   ;"
   ;"  CMD="LIST ALL SECTIONS"
-  ;"    Same as LIST:*, with a header for every configured section, even when empty.
+  ;"    List all visible entries tied at each key's latest effective date, with a header for every section.
   ;"    Section headers are 0^<SECTION NAME>^<SECTION IEN>. IEN 0 is unsectioned.
   ;"
   ;"  CMD="LIST TABLE DISCRETE ENTRIES"
   ;"    PARAM DATA: not used. 
   ;"    RESULT: TMGRESULT(#)="1^OK" OR "-1^ErrorMessage"
   ;"            TMGRESULT(#)=0^<TABLE IEN>^<NOTE TABLE HEADING>
-  ;"            TMGRESULT(#)=1^<DISPLAY KEY NAME>^<KEY[@SECTION]>  <-- one line per enabled DISCRETE row
+  ;"            TMGRESULT(#)=1^<DISPLAY KEY NAME>^<KEY[@SECTION]>[^1]
+  ;"            The fourth piece is 1 when the sole enabled item is a {DISCRETE:* section wildcard.
   ;"            Repeat for each table that has an enabled DISCRETE row.
   ;"
   ;"  CMD="GET":
@@ -54,30 +58,55 @@ DATACMD(TMGRESULT,TMGDFN,TMGDUZ,PARAMS,DATA,TMGDT)  ;
   ;"    An existing literal key containing @ takes precedence over a qualified match.
   ;"    RESULT: TMGRESULT(#)="1^OK" OR "-1^ErrorMessage"
   ;"            TMGRESULT(#)=0^<KEY NAME>^<SECTION NAME>  
-  ;"            TMGRESULT(#)=1^<VALUE> (one line when a visible value exists)
+  ;"            TMGRESULT(#)=1^<VALUE>^<IENS> (one line per visible entry across matching key records in the section)
   ;"            TMGRESULT(#)=0^<KEY NAME>^<SECTION NAME>  
   ;"            TMGRESULT(#)= ... (repeat cycle as needed)
   ;"    Completed/amended notes are visible to all. UNSIGNED notes are visible
   ;"    only to their author (TMGDUZ). LIST shows shared values only.
   ;"
-  ;"  CMD="SET":
+  ;"  CMD="SET": (overload)
   ;"    PARAMS_DATA: Piece#1 is SOURCE: 'T.<TIU IEN>' for source document, or 'P.<NEW PERSON IEN>' 
   ;"                 Piece#2 is KEY
   ;"                 Piece#3 is VALUE  
   ;"                 New keys start without a section. A value is one text line.
+  ;"                 ! or !@SECTION adds a distinct keyless line, listed through LIST.
   ;"    RESULT: TMGRESULT(#)="1^OK" OR "-1^ErrorMessage"
   ;"    NOTE: If SOURCE is TIUIEN, then the DT of the note is used for the effective date
   ;"          of the stored table data.  E.g. if finishing a note on Friday for a 
   ;"          patient encounter on Thursday, data is stored with Thursday's date.
   ;"          If SOURCE is not provided, then TMGDUZ is used for person and date is NOW
   ;"
+  ;"  CMD="SET": (overload, with empty PARAMS_DATA and a DATA list)
+  ;"    PARAMS_DATA: (EMPTY)
+  ;"    DATA(1) is change count. Next are pairs of KEY[@SECTION] and VALUE.
+  ;"    DATA(1) can be COUNT^SECTION IEN. Then each key is literal and uses that exact section (0 if none).
+  ;"    Repeated resolved keys append distinct values. A key that appears once uses ENSURE.
+  ;"    All new entries in the batch use the same effective date and time.
+  ;"    Remaining entries are optional key specifications to resolve against the batch.
+  ;"    Result rows: <1-BASED POSITION IN OPTIONAL KEY LIST>^<CURRENT SHARED VALUE>.
+  
   ;"  CMD="ENSURE":
   ;"    PARAMS_DATA: SOURCE^KEY[@SECTION]^VALUE
-  ;"    Uses SET source and date rules. Return 1^OK if already current or filed.
+  ;"                 Piece#1 is SOURCE: 'T.<TIU IEN>' for source document, or 'P.<NEW PERSON IEN>' 
+  ;"                 Piece#2 is KEY
+  ;"                 Piece#3 is VALUE  
+  ;"                 New keys start without a section. A value is one text line.
+  ;"                 ! or !@SECTION adds a distinct keyless line, listed through LIST.
+  ;"    RESULT: TMGRESULT(#)="1^OK" OR "-1^ErrorMessage"
+  ;"    NOTE: If SOURCE is TIUIEN, then the DT of the note is used for the effective date
+  ;"          of the stored table data.  E.g. if finishing a note on Friday for a 
+  ;"          patient encounter on Thursday, data is stored with Thursday's date.
+  ;"          If SOURCE is not provided, then TMGDUZ is used for person and date is NOW
   ;"
   ;"  CMD="ENSURE IN SECTION"
   ;"    PARAMS_DATA: SECTION IEN (0 for unsectioned). DATA(1)=KEY, DATA(2)=VALUE.
   ;"    File as the calling user. Return 1^OK if already current or filed.
+  ;"
+  ;"  CMD="EDIT":
+  ;"    PARAMS_DATA: VALUE IENS^NEW VALUE. IENS is entry IEN,key IEN,patient IEN,.
+  ;"    Edit the selected value in place and retain the prior text as a deleted value under the same key.
+  ;"    Retain the effective date. For shared rows, record the editing user as the new source.
+  ;"    RESULT: TMGRESULT(#)="1^OK" OR "-1^ErrorMessage"
   ;"
   ;"  CMD="RENAME KEY":
   ;"    PARAMS_DATA: Piece#1 is old KEY name 
@@ -91,10 +120,13 @@ DATACMD(TMGRESULT,TMGDFN,TMGDUZ,PARAMS,DATA,TMGDT)  ;
   ;"
   ;"  CMD="DELETE":
   ;"    PARAMS_DATA: Piece#1 is KEY name 
+  ;"                 Piece#2 is optional VALUE
   ;"    RESULT: TMGRESULT(#)="1^OK" OR "-1^ErrorMessage"
-  ;"    NOTE: To preserve prior data, the key will not actually be deleted.  Instead,
-  ;"          if will have its name prefixed with "@" symbol, signifying its 
-  ;"          deleted status.  LIST and GET omit deleted keys.
+  ;"    Set DELETED=.04 to Y on value entries. The key and history are retained.
+  ;"    Without VALUE, mark all active values for matching keys as deleted.
+  ;"    With VALUE, mark only entries that match the full text.
+  ;"    KEY@SECTION limits the match to one section. Use ! for keyless lines.
+  ;"    LIST and GET omit deleted values and any legacy @-prefixed keys.
   ;"
   ;"  CMD="DELETE PER DOCUMENT":
   ;"    PARAMS_DATA: The TIU DOCUMENT IEN.
@@ -112,10 +144,6 @@ DATACMD(TMGRESULT,TMGDFN,TMGDUZ,PARAMS,DATA,TMGDT)  ;
   ;"    PARAMS_DATA is SECTION IEN; DATA(#) holds saved key names.
   ;"    The filtered report adds a fifth piece containing the current shared value.
   ;"
-  ;"  CMD="SET" with empty PARAMS_DATA and a DATA list:
-  ;"    DATA(1) is change count. Next are pairs of KEY[@SECTION] and VALUE.
-  ;"    Remaining entries are optional key specifications to resolve against the saved changes.
-  ;"    Result rows: <1-BASED POSITION IN OPTIONAL KEY LIST>^<SAVED VALUE>.
   ;"
   NEW TMGDEBUG SET TMGDEBUG=0
   NEW REF SET REF=$NAME(^TMG("TMP","TMGDATACMD"))
@@ -162,7 +190,7 @@ COMMAND(OUT,DFN,USER,REQUEST,ASOFDT,DATA) ;" Dispatch one command.
   NEW CMD,ARGS
   SET CMD=$PIECE(REQUEST,":"),ARGS=$PIECE(REQUEST,":",2,999)
   IF CMD="LIST" DO  GOTO CMDDN
-  . DO LIST(.OUT,DFN,ARGS,ASOFDT)
+  . DO LIST(.OUT,DFN,ARGS,ASOFDT,0,ARGS'="")
   IF CMD="LIST ALL SECTIONS" DO  GOTO CMDDN
   . DO LIST(.OUT,DFN,"*",ASOFDT,1)
   IF CMD="GET" DO  GOTO CMDDN
@@ -175,7 +203,7 @@ COMMAND(OUT,DFN,USER,REQUEST,ASOFDT,DATA) ;" Dispatch one command.
   . DO LINKUPD(.OUT,DFN,ARGS,.DATA)
   IF CMD="MULTI" DO  GOTO CMDDN
   . SET OUT(1)="-1^Nested MULTI is not supported"
-  IF CMD'="SET",CMD'="ENSURE",CMD'="ENSURE IN SECTION",CMD'="RENAME KEY",CMD'="RENAME SECTION",CMD'="DELETE",CMD'="DELETE PER DOCUMENT" DO  QUIT
+  IF CMD'="SET",CMD'="ENSURE",CMD'="ENSURE IN SECTION",CMD'="EDIT",CMD'="RENAME KEY",CMD'="RENAME SECTION",CMD'="DELETE",CMD'="DELETE PER DOCUMENT" DO  QUIT
   . SET OUT(1)="-1^Unknown table data command"
   ;" Keep the FileMan writes and the lookups that govern them in one transaction.
   TSTART *:SERIAL
@@ -184,6 +212,7 @@ COMMAND(OUT,DFN,USER,REQUEST,ASOFDT,DATA) ;" Dispatch one command.
   . DO SETVAL(.OUT,DFN,USER,ARGS)
   IF CMD="ENSURE" DO ENSURE(.OUT,DFN,USER,ARGS)
   IF CMD="ENSURE IN SECTION" DO ENSURESEC(.OUT,DFN,USER,ARGS,.DATA)
+  IF CMD="EDIT" DO EDIT(.OUT,DFN,USER,ARGS)
   IF CMD="RENAME KEY" DO RENAMEKEY(.OUT,DFN,ARGS)
   IF CMD="RENAME SECTION" DO RENAMESECT(.OUT,DFN,ARGS)
   IF CMD="DELETE" DO DELETE(.OUT,DFN,ARGS)
@@ -194,20 +223,37 @@ CMDDN ;
   QUIT
   ;
 LISTDISC(OUT) ;" List configured note table headings and DISCRETE row links from ATBLCMD.
-  NEW TABLEIEN,ITEMIEN,ITEM,HEADING,LABEL,SPEC,NUM,HEADER
+  NEW TABLEIEN,ITEMIEN,ITEM,HEADING,LABEL,SPEC,NUM,HEADER,WHOLE,NAMES,NAME
   SET TABLEIEN=0,NUM=1
+  FOR  SET TABLEIEN=$ORDER(^TMG(22708,TABLEIEN)) QUIT:'$$ISIEN(TABLEIEN)  DO
+  . SET NAME=$$UP^XLFSTR($$TRIM^XLFSTR($$TBLHEAD(TABLEIEN)))
+  . IF NAME'="" SET NAMES(NAME)=$GET(NAMES(NAME))+1
+  SET TABLEIEN=0
   FOR  SET TABLEIEN=$ORDER(^TMG(22708,"ATBLCMD","DISCRETE",TABLEIEN)) QUIT:TABLEIEN'>0  DO
   . SET HEADING=$$TBLHEAD(TABLEIEN) QUIT:HEADING=""
+  . SET NAME=$$UP^XLFSTR($$TRIM^XLFSTR(HEADING))
   . SET ITEMIEN=0,HEADER=0
   . FOR  SET ITEMIEN=$ORDER(^TMG(22708,"ATBLCMD","DISCRETE",TABLEIEN,ITEMIEN)) QUIT:ITEMIEN'>0  DO
   . . QUIT:$$DISABLED^TMGPXR02(TABLEIEN,ITEMIEN)
   . . SET ITEM=$GET(^TMG(22708,TABLEIEN,1,ITEMIEN,0))
   . . SET LABEL=$PIECE(ITEM,"^"),SPEC=$$DISCSPEC(ITEM)
   . . QUIT:LABEL=""  QUIT:SPEC=""
-  . . IF SPEC["*@",LABEL'="*" QUIT
+  . . SET WHOLE=0
+  . . IF $PIECE(SPEC,"@")="*",$GET(NAMES(NAME))=1 SET WHOLE=$$SOLEITEM(TABLEIEN)
+  . . IF WHOLE SET LABEL="*"
+  . . IF $PIECE(SPEC,"@")="*",LABEL'="*" QUIT
   . . IF 'HEADER SET NUM=NUM+1,OUT(NUM)="0^"_TABLEIEN_"^"_HEADING,HEADER=1
   . . SET NUM=NUM+1,OUT(NUM)="1^"_LABEL_"^"_SPEC
+  . . IF WHOLE SET OUT(NUM)=OUT(NUM)_"^1"
   QUIT
+  ;
+SOLEITEM(TABLEIEN) ; True when the table has one enabled item.
+  NEW IEN,COUNT
+  SET IEN=0,COUNT=0
+  FOR  SET IEN=$ORDER(^TMG(22708,TABLEIEN,1,IEN)) QUIT:'$$ISIEN(IEN)  DO  QUIT:COUNT>1
+  . QUIT:$$DISABLED^TMGPXR02(TABLEIEN,IEN)
+  . IF $DATA(^TMG(22708,TABLEIEN,1,IEN,0)) SET COUNT=COUNT+1
+  QUIT COUNT=1
   ;
 DISCSPEC(ITEM) ;" Return the configured key specification for a DISCRETE line item.
   NEW PARSED,SPEC,KEY,SECTION
@@ -215,30 +261,38 @@ DISCSPEC(ITEM) ;" Return the configured key specification for a DISCRETE line it
   IF $$UP^XLFSTR($PIECE(PARSED,"^"))'="DISCRETE" QUIT ""
   SET SPEC=$PIECE(PARSED,"^",2)
   IF '$$KEYSPEC(SPEC,.KEY,.SECTION) QUIT ""
+  IF KEY="!"!(KEY="%__%") QUIT ""
   IF KEY="*",SECTION="" QUIT ""
   QUIT SPEC
   ;
-SETLIST(OUT,DFN,USER,DATA) ;" File an atomic list of explicit key/value changes, then resolve requested keys.
-  NEW COUNT,IDX,SPEC,VALUE,KEY,SECTION,KEYIEN,CHANGED,ROW,NUM
-  SET COUNT=$GET(DATA(1)),IDX=2
+SETLIST(OUT,DFN,USER,DATA) ;" File an atomic batch and return current values for requested keys.
+  NEW COUNT,IDX,SPEC,VALUE,KEY,SECTION,KEYIEN,ROW,NUM,KEYS,USES,MODE,BATCHDT,HEADER,SECID
+  SET HEADER=$GET(DATA(1)),COUNT=$PIECE(HEADER,"^"),SECID=$PIECE(HEADER,"^",2)
   IF '$$ISIEN(COUNT) SET OUT(1)="-1^SET requires a positive change count" QUIT
+  IF HEADER["^" DO  QUIT:+OUT(1)<0
+  . IF ($LENGTH(HEADER,"^")'=2)!((SECID'="0")&('$$ISIEN(SECID))) SET OUT(1)="-1^Invalid table data section IEN" QUIT
+  . IF SECID>0,$PIECE($GET(^TMG(22730.6,SECID,0)),"^")="" SET OUT(1)="-1^Table data section not found"
+  SET BATCHDT=$$NOW^XLFDT()
+  ;" Resolve or create keys in input order before filing any values.
   FOR ROW=1:1:COUNT DO  QUIT:+OUT(1)<0
-  . IF '$DATA(DATA(IDX))!('$DATA(DATA(IDX+1))) SET OUT(1)="-1^SET requires a key and value for each change" QUIT
-  . SET SPEC=DATA(IDX),VALUE=DATA(IDX+1),IDX=IDX+2
-  . IF '$$KEYSPEC(SPEC,.KEY,.SECTION) SET OUT(1)="-1^Invalid linked key" QUIT
-  . SET KEYIEN=$$DISCIEN(DFN,KEY,SECTION)
-  . IF KEYIEN>0,$DATA(CHANGED(KEYIEN)),CHANGED(KEYIEN)'=VALUE SET OUT(1)="-1^Conflicting changes for "_KEY QUIT
-  . DO SETVAL(.OUT,DFN,USER,"^"_SPEC_"^"_VALUE,1)
+  . SET IDX=ROW*2,KEYIEN=0
+  . IF '($DATA(DATA(IDX))#2)!'($DATA(DATA(IDX+1))#2) SET OUT(1)="-1^SET requires a key and value for each change" QUIT
+  . SET SPEC=DATA(IDX),VALUE=DATA(IDX+1)
+  . DO SETVAL(.OUT,DFN,USER,"^"_SPEC_"^"_VALUE,1,0,SECID,"PREPARE",.KEYIEN,BATCHDT)
   . QUIT:+OUT(1)<0
-  . IF KEYIEN=0 SET KEYIEN=$$DISCIEN(DFN,KEY,SECTION)
-  . IF KEYIEN>0 SET CHANGED(KEYIEN)=VALUE
+  . SET KEYS(ROW)=KEYIEN,USES(KEYIEN)=$GET(USES(KEYIEN))+1
   IF +OUT(1)<0 QUIT
-  SET NUM=1,ROW=0
+  FOR ROW=1:1:COUNT DO  QUIT:+OUT(1)<0
+  . SET IDX=ROW*2,KEYIEN=KEYS(ROW),MODE=$SELECT(USES(KEYIEN)>1:"APPEND",1:"")
+  . DO SETVAL(.OUT,DFN,USER,"^"_DATA(IDX)_"^"_DATA(IDX+1),1,0,SECID,MODE,KEYIEN,BATCHDT)
+  IF +OUT(1)<0 QUIT
+  SET NUM=1,ROW=0,IDX=(COUNT*2)+2
   FOR  QUIT:'$DATA(DATA(IDX))  DO  SET IDX=IDX+1
   . SET ROW=ROW+1
-  . QUIT:'$$KEYSPEC(DATA(IDX),.KEY,.SECTION)
-  . SET KEYIEN=$$DISCIEN(DFN,KEY,SECTION)
-  . IF KEYIEN>0,$DATA(CHANGED(KEYIEN)) SET NUM=NUM+1,OUT(NUM)=ROW_"^"_CHANGED(KEYIEN)
+  . SET KEY=DATA(IDX),SECTION=""
+  . IF SECID="",'$$KEYSPEC(KEY,.KEY,.SECTION) QUIT
+  . SET KEYIEN=$$DISCIEN(DFN,KEY,SECTION,SECID)
+  . IF KEYIEN>0,$DATA(USES(KEYIEN)) SET NUM=NUM+1,OUT(NUM)=ROW_"^"_$$VALUE(DFN,KEYIEN,0,0)
   QUIT
   ;
 TBLHEAD(IEN) ;" Heading written into the note.
@@ -316,9 +370,10 @@ LINKRPT(OUT,DFN,CHANGED) ;" Report DISCRETE links. DFN requests only links affec
   . . SET NUM=NUM+1,OUT(NUM)=ROW
   QUIT
   ;
-LIST(OUT,DFN,ARGS,ASOFDT,ALLSECS) ;" Group active keys by section. An empty name is unsectioned.
-  NEW KEYIEN,KEY,SECTION,NUM,IDX,WANTED,ALL,ROWS,KEYS,SECNAME,SECIEN,HASPAT
+LIST(OUT,DFN,ARGS,ASOFDT,ALLSECS,ALLTIES) ;" Group active keys by section. An empty name is unsectioned.
+  NEW KEYIEN,KEY,SECTION,NUM,IDX,WANTED,ALL,ROWS,KEYS,SECNAME,SECIEN,HASPAT,KEYLESS,ENTRY,HISTORY,VALUES,CURRENT,REMOVED
   SET ALLSECS=+$GET(ALLSECS),HASPAT=$DATA(^TMG(22730.5,DFN,0))
+  SET HISTORY=(ARGS="*")&('ALLSECS),ALLTIES=ALLSECS!$GET(ALLTIES)
   IF 'HASPAT,'ALLSECS QUIT
   IF ALLSECS DO
   . SET SECIEN=0
@@ -352,7 +407,17 @@ LIST(OUT,DFN,ARGS,ASOFDT,ALLSECS) ;" Group active keys by section. An empty name
   . IF 'ALL,'$DATA(WANTED(SECTION)) QUIT
   . SET SECIEN=0
   . IF ALLSECS,SECTION'="S" SET SECIEN=+$PIECE($GET(^TMG(22730.5,DFN,1,KEYIEN,0)),"^",2)
-  . SET ROWS(SECTION,SECIEN,KEY,KEYIEN)=$$VALUE(DFN,KEYIEN,ASOFDT,0)
+  . SET KEYLESS=(KEY="%__%")
+  . IF KEYLESS SET KEY="!"
+  . IF HISTORY!KEYLESS DO  QUIT
+  . . KILL VALUES
+  . . DO LISTVALUES(.VALUES,DFN,KEYIEN,ASOFDT,KEYLESS)
+  . . IF $DATA(VALUES) MERGE ROWS(SECTION,SECIEN,KEY,KEYIEN)=VALUES
+  . KILL VALUES
+  . SET CURRENT=$$VALUE(DFN,KEYIEN,ASOFDT,0,.VALUES,1,.REMOVED)
+  . IF REMOVED,'$DATA(VALUES) QUIT
+  . IF ALLTIES,$DATA(VALUES) MERGE ROWS(SECTION,SECIEN,KEY,KEYIEN)=VALUES QUIT
+  . SET ENTRY=+$ORDER(VALUES(""),-1),ROWS(SECTION,SECIEN,KEY,KEYIEN,ENTRY)=CURRENT
   SET SECTION=""
   FOR  SET SECTION=$ORDER(ROWS(SECTION)) QUIT:SECTION=""  DO
   . SET SECIEN=""
@@ -362,26 +427,51 @@ LIST(OUT,DFN,ARGS,ASOFDT,ALLSECS) ;" Group active keys by section. An empty name
   . . FOR  SET KEY=$ORDER(ROWS(SECTION,SECIEN,KEY)) QUIT:KEY=""  DO
   . . . SET KEYIEN=0
   . . . FOR  SET KEYIEN=$ORDER(ROWS(SECTION,SECIEN,KEY,KEYIEN)) QUIT:KEYIEN=""  DO
-  . . . . SET NUM=NUM+1,OUT(NUM)="1^"_KEY_"^"_ROWS(SECTION,SECIEN,KEY,KEYIEN)
+  . . . . SET ENTRY=""
+  . . . . FOR  SET ENTRY=$ORDER(ROWS(SECTION,SECIEN,KEY,KEYIEN,ENTRY)) QUIT:ENTRY=""  DO
+  . . . . . SET NUM=NUM+1,OUT(NUM)="1^"_KEY_"^"_ROWS(SECTION,SECIEN,KEY,KEYIEN,ENTRY)_"^"_$$VALIENS(DFN,KEYIEN,ENTRY)
+  QUIT
+  ;
+LISTVALUES(OUT,DFN,KEYIEN,ASOFDT,DISTINCT,USER) ;" Return visible history in entry order. Deduplicate keyless lines.
+  NEW ENTRY,ROW,DATE,VALUE,SEEN
+  SET ENTRY=0
+  FOR  SET ENTRY=$ORDER(^TMG(22730.5,DFN,1,KEYIEN,1,ENTRY)) QUIT:ENTRY'>0  DO
+  . SET ROW=$GET(^TMG(22730.5,DFN,1,KEYIEN,1,ENTRY,0)),DATE=+$PIECE(ROW,"^"),VALUE=$PIECE(ROW,"^",2)
+  . QUIT:DATE'>0  QUIT:$$DELETED(ROW)
+  . QUIT:DISTINCT&((VALUE="")!$DATA(SEEN("V"_VALUE)))
+  . ;" An integer as-of date includes the entire day, as in VALUE.
+  . IF ASOFDT,DATE>ASOFDT QUIT:(ASOFDT\1'=ASOFDT)!(DATE\1'=ASOFDT)
+  . QUIT:'$$VISIBLE(DFN,$PIECE(ROW,"^",3),+$GET(USER))
+  . IF DISTINCT SET SEEN("V"_VALUE)=1
+  . SET OUT(ENTRY)=VALUE
   QUIT
   ;
 GET(OUT,DFN,USER,ARGS,ASOFDT) ;" Include the caller's own UNSIGNED notes.
-  NEW IDX,KEY,SPEC,SECNAME,KEYIEN,NUM,VALUE
+  NEW IDX,KEY,SPEC,SECNAME,KEYIEN,NUM,MATCH,MATCHES,SECTIONS,SECTION,VALUES,ENTRY
   IF ARGS="" SET OUT(1)="-1^GET requires a key name" QUIT
   SET NUM=1
   FOR IDX=1:1:$LENGTH(ARGS,"^") DO  QUIT:+OUT(1)<0
-  . SET SPEC=$PIECE(ARGS,"^",IDX),KEY=SPEC,SECNAME="",KEYIEN=0
+  . KILL MATCHES,SECTIONS
+  . SET SPEC=$PIECE(ARGS,"^",IDX),KEY=SPEC,SECNAME="",MATCH=0
   . IF '$$VALIDKEY(SPEC) SET OUT(1)="-1^Invalid key name" QUIT
   . IF SPEC["@" DO
-  . . SET KEYIEN=$$DISCMATCH(DFN,SPEC,"")
-  . . IF KEYIEN=0,'$$KEYSPEC(SPEC,.KEY,.SECNAME) SET KEY=SPEC,SECNAME=""
+  . . SET MATCH=$$DISCMATCH(DFN,SPEC,"","",.MATCHES,1)
+  . . IF MATCH=0,'$$KEYSPEC(SPEC,.KEY,.SECNAME) SET KEY=SPEC,SECNAME=""
   . IF '$$VALIDKEY(KEY) SET OUT(1)="-1^Invalid key name" QUIT
-  . IF KEYIEN=0 SET KEYIEN=$$DISCIEN(DFN,KEY,SECNAME)
-  . IF KEYIEN<0 SET OUT(1)="-1^Duplicate key: "_KEY QUIT
-  . SET NUM=NUM+1,OUT(NUM)="0^"_KEY_"^"_$$SECTION(DFN,KEYIEN)
-  . IF KEYIEN=0 QUIT
-  . SET VALUE=$$VALUE(DFN,KEYIEN,ASOFDT,USER)
-  . IF VALUE'="" SET NUM=NUM+1,OUT(NUM)="1^"_VALUE
+  . IF MATCH=0 SET MATCH=$$DISCIEN(DFN,KEY,SECNAME,"",.MATCHES,1)
+  . IF MATCH=0 SET NUM=NUM+1,OUT(NUM)="0^"_KEY_"^" QUIT
+  . SET KEYIEN=0
+  . FOR  SET KEYIEN=$ORDER(MATCHES(KEYIEN)) QUIT:KEYIEN'>0  DO
+  . . SET SECTIONS("S"_$$SECTION(DFN,KEYIEN),KEYIEN)=""
+  . SET SECTION=""
+  . FOR  SET SECTION=$ORDER(SECTIONS(SECTION)) QUIT:SECTION=""  DO
+  . . SET NUM=NUM+1,OUT(NUM)="0^"_KEY_"^"_$EXTRACT(SECTION,2,999),KEYIEN=0
+  . . FOR  SET KEYIEN=$ORDER(SECTIONS(SECTION,KEYIEN)) QUIT:KEYIEN'>0  DO
+  . . . KILL VALUES
+  . . . DO LISTVALUES(.VALUES,DFN,KEYIEN,ASOFDT,0,USER)
+  . . . SET ENTRY=0
+  . . . FOR  SET ENTRY=$ORDER(VALUES(ENTRY)) QUIT:ENTRY'>0  DO
+  . . . . IF VALUES(ENTRY)'="" SET NUM=NUM+1,OUT(NUM)="1^"_VALUES(ENTRY)_"^"_$$VALIENS(DFN,KEYIEN,ENTRY)
   IF +OUT(1)<0 FOR IDX=2:1:NUM KILL OUT(IDX)
   QUIT
   ;
@@ -395,30 +485,48 @@ ENSURESEC(OUT,DFN,USER,SECID,DATA) ;" File one key/value pair in the exact secti
   DO SETVAL(.OUT,DFN,USER,"^"_$GET(DATA(1))_"^"_$GET(DATA(2)),1,0,SECID)
   QUIT
   ;
-SETVAL(OUT,DFN,USER,ARGS,ENSURE,LITERAL,SECID) ; Add a value, updating the same pending note/key on repeat saves.
+SETVAL(OUT,DFN,USER,ARGS,ENSURE,LITERAL,SECID,MODE,KEYIEN,BATCHDT) ; Add or update a value.
   ;" LITERAL bypasses aliases for the initial import, which files specific stored names.
-  NEW KEY,SECNAME,SEC,VALUE,SOURCE,DATE,NOTE,PENDING,KEYIEN,ENTRY,ROW,ISSAME,PATIENT
+  ;" PREPARE resolves or creates the key and returns its IEN by reference.
+  ;" Batch writes reuse that IEN. APPEND skips a matching historical value.
+  NEW KEY,SECNAME,SEC,VALUE,SOURCE,DATE,NOTE,PENDING,ENTRY,ROW,ISSAME,PATIENT,KEYLESS
   NEW PATIENS,KEYIENS,IENS,FDA,NEWIENS,ERR
-  IF $LENGTH(ARGS,"^")'=3 SET OUT(1)="-1^Expected SOURCE, KEY and VALUE" QUIT
+  IF $LENGTH(ARGS,"^")'=3 DO  QUIT
+  . SET OUT(1)="-1^Expected SOURCE, KEY and VALUE"
   SET PATIENT=$PIECE($GET(^TMG(22730.5,DFN,0)),"^")
   IF PATIENT'="",PATIENT'=DFN SET OUT(1)="-1^Table data record does not match the patient" QUIT
   SET KEY=$PIECE(ARGS,"^",2),SECNAME="",VALUE=$PIECE(ARGS,"^",3),ENSURE=+$GET(ENSURE)
-  SET SECID=$GET(SECID)
-  IF ENSURE,SECID="",'$$KEYSPEC(KEY,.KEY,.SECNAME) SET OUT(1)="-1^Expected KEY or KEY@SECTION" QUIT
-  IF ($LENGTH(KEY)<3)!($LENGTH(KEY)>80)!('$$VALIDKEY(KEY)) DO  QUIT
-  . SET OUT(1)="-1^Key must be 3 to 80 characters and cannot begin with @"
+  SET SECID=$GET(SECID),MODE=$GET(MODE),KEYIEN=+$GET(KEYIEN)
+  IF ENSURE!(($EXTRACT(KEY,1,2)="!@")&($LENGTH(KEY,"@")=2)),SECID="",'$$KEYSPEC(KEY,.KEY,.SECNAME) SET OUT(1)="-1^Expected KEY or KEY@SECTION" QUIT
+  SET KEYLESS=(KEY="!")
+  IF KEY="%__%" SET OUT(1)="-1^Use ! to add a keyless line" QUIT
+  IF 'KEYLESS,($LENGTH(KEY)<2)!($LENGTH(KEY)>80)!('$$VALIDKEY(KEY)) DO  QUIT
+  . SET OUT(1)="-1^Key must be 2 to 80 characters and cannot begin with @"
   IF VALUE=""!(VALUE="@")!($LENGTH(VALUE)>160)!(VALUE?.E1C.E) DO  QUIT
   . SET OUT(1)="-1^Value must be 1 to 160 characters of text and cannot be @"
-  DO SOURCE(.OUT,DFN,USER,$PIECE(ARGS,"^"),.SOURCE,.DATE,.NOTE,.PENDING)
+  DO SOURCE(.OUT,DFN,USER,$PIECE(ARGS,"^"),.SOURCE,.DATE,.NOTE,.PENDING,$GET(BATCHDT))
   IF +OUT(1)<0 QUIT
-  SET KEYIEN=$SELECT($GET(LITERAL):$$DISCMATCH(DFN,KEY,SECNAME,SECID),1:$$DISCIEN(DFN,KEY,SECNAME,SECID))
   SET SEC=+SECID,ISSAME=0
+  IF 'KEYIEN DO  QUIT:+OUT(1)<0
+  . IF KEYLESS DO  QUIT
+  . . ;" FileMan requires a two-character KEY. %__% is reserved for the section's list.
+  . . IF SECNAME'="" DO  QUIT:+OUT(1)<0
+  . . . SET SEC=$$SECIEN(SECNAME)
+  . . . IF SEC=0 SET OUT(1)="-1^Section not found: "_SECNAME
+  . . . IF SEC<0 SET OUT(1)="-1^Duplicate section: "_SECNAME
+  . . SET KEY="%__%",KEYIEN=$$KEYIEN(DFN,KEY,"",SEC)
+  . . IF KEYIEN<0 SET OUT(1)="-1^Duplicate keyless list in section"
+  . SET KEYIEN=$SELECT($GET(LITERAL):$$DISCMATCH(DFN,KEY,SECNAME,SECID),1:$$DISCIEN(DFN,KEY,SECNAME,SECID))
   IF KEYIEN<0 SET OUT(1)="-1^Duplicate key: "_KEY QUIT
-  IF ENSURE,KEYIEN SET ISSAME=($$VALUE(DFN,KEYIEN,0,0)=VALUE)
-  IF NOTE,KEYIEN DO  QUIT:ENTRY
+  IF MODE="PREPARE",KEYIEN QUIT
+  IF KEYIEN,KEYLESS!(MODE="APPEND") DO  QUIT:ISSAME
+  . SET ISSAME=$$HASLINE(DFN,KEYIEN,VALUE,DATE,SOURCE)
+  IF 'KEYLESS,MODE="",ENSURE,KEYIEN SET ISSAME=($$VALUE(DFN,KEYIEN,0,0)=VALUE)
+  IF 'KEYLESS,MODE="",NOTE,KEYIEN DO  QUIT:ENTRY
   . SET ENTRY=""
   . FOR  SET ENTRY=$ORDER(^TMG(22730.5,DFN,1,KEYIEN,1,ENTRY),-1) QUIT:ENTRY=""  DO  QUIT:$PIECE(ROW,"^",3)=SOURCE
   . . SET ROW=$GET(^TMG(22730.5,DFN,1,KEYIEN,1,ENTRY,0))
+  . . IF $$DELETED(ROW) SET ROW=""
   . IF ENTRY="" QUIT
   . IF $PIECE(ROW,"^")=DATE,$PIECE(ROW,"^",2)=VALUE QUIT
   . IF ISSAME,'PENDING QUIT
@@ -428,7 +536,7 @@ SETVAL(OUT,DFN,USER,ARGS,ENSURE,LITERAL,SECID) ; Add a value, updating the same 
   . DO FILE^DIE("","FDA","ERR")
   . DO FMERROR(.OUT,.ERR)
   IF ISSAME QUIT
-  IF KEYIEN=0,SECNAME'="" DO  QUIT:+OUT(1)<0
+  IF 'KEYLESS,KEYIEN=0,SECNAME'="" DO  QUIT:+OUT(1)<0
   . SET SEC=$$SECIEN(SECNAME)
   . IF SEC=0 SET OUT(1)="-1^Section not found: "_SECNAME
   . IF SEC<0 SET OUT(1)="-1^Duplicate section: "_SECNAME
@@ -440,9 +548,58 @@ SETVAL(OUT,DFN,USER,ARGS,ENSURE,LITERAL,SECID) ; Add a value, updating the same 
   IF 'KEYIEN DO
   . SET FDA(22730.51,KEYIENS,.01)=$$UP^XLFSTR(KEY)
   . IF SEC>0 SET FDA(22730.51,KEYIENS,.02)=SEC
-  SET IENS="+3,"_KEYIENS
-  SET FDA(22730.511,IENS,.01)=DATE,FDA(22730.511,IENS,.02)=VALUE,FDA(22730.511,IENS,.03)=SOURCE
+  IF MODE'="PREPARE" DO
+  . SET IENS="+3,"_KEYIENS
+  . SET FDA(22730.511,IENS,.01)=DATE,FDA(22730.511,IENS,.02)=VALUE,FDA(22730.511,IENS,.03)=SOURCE
   DO UPDATE^DIE("","FDA","NEWIENS","ERR")
+  DO FMERROR(.OUT,.ERR)
+  IF MODE="PREPARE",+OUT(1)>0 DO
+  . SET KEYIEN=+$GET(NEWIENS(2))
+  . IF 'KEYIEN SET OUT(1)="-1^No key IEN was returned by FileMan"
+  QUIT
+  ;
+HASLINE(DFN,KEYIEN,VALUE,DATE,SOURCE) ;" Match the full text at the incoming effective date.
+  NEW ENTRY,ROW,WHEN,FOUND,ROWSOURCE
+  SET ENTRY=0,FOUND=0
+  FOR  SET ENTRY=$ORDER(^TMG(22730.5,DFN,1,KEYIEN,1,ENTRY)) QUIT:ENTRY'>0  DO  QUIT:FOUND
+  . SET ROW=$GET(^TMG(22730.5,DFN,1,KEYIEN,1,ENTRY,0)),WHEN=+$PIECE(ROW,"^"),ROWSOURCE=$PIECE(ROW,"^",3)
+  . QUIT:WHEN'>0  QUIT:WHEN>DATE  QUIT:$$DELETED(ROW)  QUIT:$PIECE(ROW,"^",2)'=VALUE
+  . IF ROWSOURCE=SOURCE SET FOUND=1 QUIT
+  . SET FOUND=$$VISIBLE(DFN,ROWSOURCE,0)
+  QUIT FOUND
+  ;
+VALIENS(DFN,KEYIEN,ENTRY) ;" FileMan path to one value entry.
+  QUIT $SELECT(ENTRY>0:ENTRY_","_KEYIEN_","_DFN_",",1:"")
+  ;
+EDIT(OUT,DFN,USER,ARGS) ;" Correct one value and retain its deleted original under the same key.
+  NEW IENS,VALUE,ENTRY,KEYIEN,KEY,ROW,SOURCE,PRIOR,FDA,ERR
+  IF $LENGTH(ARGS,"^")'=2 SET OUT(1)="-1^EDIT requires VALUE IENS and NEW VALUE" QUIT
+  SET IENS=$PIECE(ARGS,"^"),VALUE=$PIECE(ARGS,"^",2)
+  IF $EXTRACT(IENS,$LENGTH(IENS))'="," SET IENS=IENS_","
+  SET ENTRY=$PIECE(IENS,","),KEYIEN=$PIECE(IENS,",",2)
+  IF '$$ISIEN(ENTRY)!('$$ISIEN(KEYIEN))!(IENS'=$$VALIENS(DFN,KEYIEN,ENTRY)) DO  QUIT
+  . SET OUT(1)="-1^Invalid value IENS for this patient"
+  IF VALUE=""!(VALUE="@")!($LENGTH(VALUE)>160)!(VALUE?.E1C.E) DO  QUIT
+  . SET OUT(1)="-1^Value must be 1 to 160 characters of text and cannot be @"
+  IF '$$ISIEN(USER)!('$DATA(^VA(200,USER,0))) SET OUT(1)="-1^Invalid user ID" QUIT
+  SET KEY=$PIECE($GET(^TMG(22730.5,DFN,1,KEYIEN,0)),"^")
+  SET ROW=$GET(^TMG(22730.5,DFN,1,KEYIEN,1,ENTRY,0)),SOURCE=$PIECE(ROW,"^",3)
+  IF ($PIECE($GET(^TMG(22730.5,DFN,0)),"^")'=DFN)!(KEY="")!($EXTRACT(KEY)="@") DO  QUIT
+  . SET OUT(1)="-1^Active value entry not found"
+  IF $$DELETED(ROW)!('$$VISIBLE(DFN,SOURCE,USER)) DO  QUIT
+  . SET OUT(1)="-1^Active value entry not found"
+  IF $PIECE(ROW,"^",2)=VALUE QUIT
+  IF KEY="%__%",$$HASLINE(DFN,KEYIEN,VALUE,$$NOW^XLFDT(),SOURCE) SET OUT(1)="-1^Keyless value already exists" QUIT
+  SET PRIOR="+1,"_KEYIEN_","_DFN_","
+  SET FDA(22730.511,PRIOR,.01)=$PIECE(ROW,"^"),FDA(22730.511,PRIOR,.02)=$PIECE(ROW,"^",2)
+  SET FDA(22730.511,PRIOR,.03)=SOURCE,FDA(22730.511,PRIOR,.04)="Y"
+  DO UPDATE^DIE("","FDA","","ERR")
+  DO FMERROR(.OUT,.ERR)
+  IF +OUT(1)<0 QUIT
+  KILL FDA,ERR
+  SET FDA(22730.511,IENS,.02)=VALUE
+  IF $$VISIBLE(DFN,SOURCE,0) SET FDA(22730.511,IENS,.03)=USER_";VA(200,"
+  DO FILE^DIE("","FDA","ERR")
   DO FMERROR(.OUT,.ERR)
   QUIT
   ;
@@ -476,20 +633,32 @@ RENAMESECT(OUT,DFN,ARGS) ;" Move one key to an existing section. Blank clears it
   DO FMERROR(.OUT,.ERR)
   QUIT
   ;
-DELETE(OUT,DFN,KEY) ; Rename to an unused @ name. A repeated delete is harmless.
-  NEW KEYIEN,PREFIX,NAME,SEQ,FDA,ERR
-  IF '$$VALIDKEY(KEY) SET OUT(1)="-1^Invalid key name" QUIT
-  SET KEYIEN=$$KEYIEN(DFN,KEY)
-  IF KEYIEN<0 SET OUT(1)="-1^Duplicate key: "_KEY QUIT
-  IF 'KEYIEN QUIT
-  SET NAME="@"_$EXTRACT(KEY,1,79)
-  IF $$KEYIEN(DFN,NAME) FOR SEQ=2:1 DO  QUIT:'$$KEYIEN(DFN,NAME)
-  . SET PREFIX="@"_SEQ_" ",NAME=PREFIX_$EXTRACT(KEY,1,80-$LENGTH(PREFIX))
-  SET FDA(22730.51,KEYIEN_","_DFN_",",.01)=NAME
-  DO FILE^DIE("","FDA","ERR")
+DELETE(OUT,DFN,ARGS) ; Mark matching value entries deleted.
+  NEW SPEC,KEY,SECNAME,VALUE,FILTER,MATCH,MATCHES,KEYIEN,ENTRY,ROW,FDA,ERR
+  IF $LENGTH(ARGS,"^")>2 SET OUT(1)="-1^DELETE requires KEY and optional VALUE" QUIT
+  SET SPEC=$PIECE(ARGS,"^"),VALUE=$PIECE(ARGS,"^",2),FILTER=(ARGS["^"),MATCH=0
+  IF FILTER,VALUE="" SET OUT(1)="-1^DELETE requires a non-empty VALUE when supplied" QUIT
+  IF SPEC'="!",'$$VALIDKEY(SPEC) SET OUT(1)="-1^Invalid key name" QUIT
+  IF SPEC["@" SET MATCH=$$DISCMATCH(DFN,SPEC,"","",.MATCHES,1)
+  IF MATCH=0 DO  QUIT:+OUT(1)<0
+  . IF '$$KEYSPEC(SPEC,.KEY,.SECNAME) SET OUT(1)="-1^Invalid key name" QUIT
+  . IF KEY="!" DO  QUIT
+  . . SET MATCH=$$KEYIEN(DFN,"%__%",SECNAME,"",.MATCHES,1)
+  . IF '$$VALIDKEY(KEY) SET OUT(1)="-1^Invalid key name" QUIT
+  . SET MATCH=$$DISCMATCH(DFN,KEY,SECNAME,"",.MATCHES,1)
+  SET KEYIEN=0
+  FOR  SET KEYIEN=$ORDER(MATCHES(KEYIEN)) QUIT:KEYIEN'>0  DO
+  . SET ENTRY=0
+  . FOR  SET ENTRY=$ORDER(^TMG(22730.5,DFN,1,KEYIEN,1,ENTRY)) QUIT:ENTRY'>0  DO
+  . . SET ROW=$GET(^TMG(22730.5,DFN,1,KEYIEN,1,ENTRY,0))
+  . . QUIT:ROW=""  QUIT:$$DELETED(ROW)
+  . . IF FILTER,$PIECE(ROW,"^",2)'=VALUE QUIT
+  . . SET FDA(22730.511,$$VALIENS(DFN,KEYIEN,ENTRY),.04)="Y"
+  IF $DATA(FDA) DO FILE^DIE("","FDA","ERR")
   DO FMERROR(.OUT,.ERR)
   QUIT
   ;
+
 DELDOC(OUT,DFN,NOTE) ;" Physically delete only values sourced to this document.
   NEW KEYIEN,ENTRY,SOURCE,ADKEY,ROW,FDA,ERR
   IF '$$ISIEN(NOTE) SET OUT(1)="-1^DELETE PER DOCUMENT requires a TIU document IEN" QUIT
@@ -504,14 +673,18 @@ DELDOC(OUT,DFN,NOTE) ;" Physically delete only values sourced to this document.
   DO FMERROR(.OUT,.ERR)
   QUIT
   ;
-KEYIEN(DFN,KEY,SECNAME,SECID) ;" Match the full key and optional section through the B index.
+KEYIEN(DFN,KEY,SECNAME,SECID,MATCHES,ALL) ;" Match the full key and optional section through the B index.
   ;"Result: 0 if absent, key IEN if unique, -1 if ambiguous.
+  ;" ALL collects matching IENs in MATCHES, passed by reference.
   NEW BKEY,IEN,MATCH
   IF KEY="" QUIT 0
-  SET BKEY=$EXTRACT(KEY,1,30),IEN=0,MATCH=0,SECNAME=$GET(SECNAME),SECID=$GET(SECID)
-  FOR  SET IEN=$ORDER(^TMG(22730.5,DFN,1,"B",BKEY,IEN)) QUIT:'$$ISIEN(IEN)  DO  QUIT:MATCH<0
-  . QUIT:$PIECE($GET(^TMG(22730.5,DFN,1,IEN,0)),"^")'=KEY
+  SET BKEY=$EXTRACT(KEY,1,30),IEN=0,MATCH=0,SECNAME=$GET(SECNAME),SECID=$GET(SECID),ALL=+$GET(ALL)
+  FOR  SET IEN=$ORDER(^TMG(22730.5,DFN,1,"B",BKEY,IEN)) QUIT:'$$ISIEN(IEN)  DO  QUIT:(MATCH<0)&('ALL)
+  . NEW NAME SET NAME=$PIECE($GET(^TMG(22730.5,DFN,1,IEN,0)),"^")
+  . IF ALL SET NAME=$$UP^XLFSTR(NAME)
+  . QUIT:NAME'=KEY
   . QUIT:'$$MATCHSEC(DFN,IEN,SECNAME,SECID)
+  . IF ALL SET MATCHES(IEN)=""
   . SET MATCH=$SELECT(MATCH:-1,1:IEN)
   QUIT MATCH
   ;
@@ -523,18 +696,20 @@ KEYSPEC(SPEC,KEY,SECNAME) ;" Parse KEY or KEY@SECTION.
   . SET KEY=$$TRIM^XLFSTR($PIECE(SPEC,"@",1,PIECES-1))
   QUIT (KEY'="")&((PIECES=1)!(SECNAME'=""))
   ;
-DISCIEN(DFN,KEY,SECNAME,SECID) ;" Resolve a key by name first, then by taxonomy and suffix alternatives.
+DISCIEN(DFN,KEY,SECNAME,SECID,MATCHES,ALL) ;" Resolve a key by name first, then by taxonomy and suffix alternatives.
   ;" Return 0 if absent, one key IEN if unique, or -1 if ambiguous.
   NEW ALIASES,NAME,IEN,MATCH
-  SET SECNAME=$GET(SECNAME),SECID=$GET(SECID),MATCH=$$DISCMATCH(DFN,KEY,SECNAME,SECID)
+  IF KEY="!"!(KEY="%__%") QUIT 0
+  SET SECNAME=$GET(SECNAME),SECID=$GET(SECID),ALL=+$GET(ALL)
+  SET MATCH=$$DISCMATCH(DFN,KEY,SECNAME,SECID,.MATCHES,ALL)
   IF MATCH'=0 QUIT MATCH
   IF '$DATA(^TMG(22730.5,DFN,1,"B")) QUIT 0
   DO KEYALIAS(KEY,.ALIASES)
   SET NAME=""
-  FOR  SET NAME=$ORDER(ALIASES(NAME)) QUIT:NAME=""  DO  QUIT:MATCH<0
-  . SET IEN=$$DISCMATCH(DFN,NAME,SECNAME,SECID)
+  FOR  SET NAME=$ORDER(ALIASES(NAME)) QUIT:NAME=""  DO  QUIT:(MATCH<0)&('ALL)
+  . SET IEN=$$DISCMATCH(DFN,NAME,SECNAME,SECID,.MATCHES,ALL)
   . QUIT:IEN=0
-  . IF IEN<0!(MATCH>0) SET MATCH=-1 QUIT
+  . IF IEN<0!(MATCH'=0) SET MATCH=-1 QUIT
   . SET MATCH=IEN
   QUIT MATCH
   ;
@@ -560,20 +735,22 @@ KEYALIAS(KEY,ALIASES) ;" Return alternative names as ALIASES(upper-case name)=""
   KILL ALIASES(KEYNAME)
   QUIT
   ;
-DISCMATCH(DFN,KEY,SECNAME,SECID) ;" Match one spelling, including older mixed-case names.
+DISCMATCH(DFN,KEY,SECNAME,SECID,MATCHES,ALL) ;" Match one spelling, including older mixed-case names.
   NEW UPPER,IEN,MATCH,BKEY,NAME
-  IF KEY="" QUIT 0
-  SET SECNAME=$GET(SECNAME),SECID=$GET(SECID)
-  SET UPPER=$$UP^XLFSTR(KEY),MATCH=$$KEYIEN(DFN,UPPER,SECNAME,SECID)
-  IF MATCH'=0 QUIT MATCH
+  IF KEY=""!(KEY="!")!(KEY="%__%") QUIT 0
+  SET SECNAME=$GET(SECNAME),SECID=$GET(SECID),ALL=+$GET(ALL)
+  SET UPPER=$$UP^XLFSTR(KEY),MATCH=$$KEYIEN(DFN,UPPER,SECNAME,SECID,.MATCHES,ALL)
+  IF MATCH'=0,'ALL QUIT MATCH
   SET BKEY=""
-  FOR  SET BKEY=$ORDER(^TMG(22730.5,DFN,1,"B",BKEY)) QUIT:BKEY=""  DO  QUIT:MATCH<0
+  FOR  SET BKEY=$ORDER(^TMG(22730.5,DFN,1,"B",BKEY)) QUIT:BKEY=""  DO  QUIT:(MATCH<0)&('ALL)
+  . QUIT:ALL&(BKEY=$EXTRACT(UPPER,1,30))
   . QUIT:$$UP^XLFSTR(BKEY)'=$EXTRACT(UPPER,1,30)
   . SET IEN=0
-  . FOR  SET IEN=$ORDER(^TMG(22730.5,DFN,1,"B",BKEY,IEN)) QUIT:IEN'>0  DO  QUIT:MATCH<0
+  . FOR  SET IEN=$ORDER(^TMG(22730.5,DFN,1,"B",BKEY,IEN)) QUIT:IEN'>0  DO  QUIT:(MATCH<0)&('ALL)
   . . SET NAME=$PIECE($GET(^TMG(22730.5,DFN,1,IEN,0)),"^")
   . . QUIT:$$UP^XLFSTR(NAME)'=UPPER
   . . QUIT:'$$MATCHSEC(DFN,IEN,SECNAME,SECID)
+  . . IF ALL SET MATCHES(IEN)=""
   . . SET MATCH=$SELECT(MATCH:-1,1:IEN)
   QUIT MATCH
   ;
@@ -604,8 +781,10 @@ MATCHSEC(DFN,KEYIEN,SECNAME,SECID) ;" A supplied section IEN takes precedence ov
   IF SECID=0 QUIT $$SECTION(DFN,KEYIEN)=""
   QUIT +$PIECE($GET(^TMG(22730.5,DFN,1,KEYIEN,0)),"^",2)=SECID
   ;
-VALUE(DFN,KEYIEN,ASOFDT,USER) ;" Latest eligible effective date, then highest entry IEN.
+VALUE(DFN,KEYIEN,ASOFDT,USER,TIES,ALLTIES,REMOVED) ;" Latest eligible effective date, then highest entry IEN.
+  ;" TIES receives all visible rows at the latest date. REMOVED indicates that a deleted row was skipped.
   NEW REF,DATE,ENTRY,ROW,FOUND,RESULT
+  SET ALLTIES=+$GET(ALLTIES),REMOVED=0
   SET REF=$NAME(^TMG(22730.5,DFN,1,KEYIEN,1,"B")),DATE="",FOUND=0,RESULT=""
   IF ASOFDT DO
   . ;" Start just above the cutoff. An integer date includes the whole day.
@@ -614,13 +793,18 @@ VALUE(DFN,KEYIEN,ASOFDT,USER) ;" Latest eligible effective date, then highest en
   FOR  SET DATE=$ORDER(@REF@(DATE),-1) QUIT:DATE=""  DO  QUIT:FOUND
   . QUIT:DATE'>0
   . SET ENTRY=""
-  . FOR  SET ENTRY=$ORDER(@REF@(DATE,ENTRY),-1) QUIT:ENTRY=""  DO  QUIT:FOUND
+  . FOR  SET ENTRY=$ORDER(@REF@(DATE,ENTRY),-1) QUIT:ENTRY=""  DO  QUIT:FOUND&('ALLTIES)
   . . QUIT:'$$ISIEN(ENTRY)
   . . SET ROW=$GET(^TMG(22730.5,DFN,1,KEYIEN,1,ENTRY,0))
   . . QUIT:+$PIECE(ROW,"^")'=DATE
+  . . IF $$DELETED(ROW) SET REMOVED=1 QUIT
   . . QUIT:'$$VISIBLE(DFN,$PIECE(ROW,"^",3),USER)
-  . . SET FOUND=1,RESULT=$PIECE(ROW,"^",2)
+  . . IF ALLTIES SET TIES(ENTRY)=$PIECE(ROW,"^",2)
+  . . IF 'FOUND SET FOUND=1,RESULT=$PIECE(ROW,"^",2)
   QUIT RESULT
+  ;
+DELETED(ROW) ;" Internal code of the DELETED set-of-codes field (22730.511,.04).
+  QUIT $PIECE(ROW,"^",4)="Y"
   ;
 VISIBLE(DFN,SOURCE,USER) ;" Check linked TIU status at read time.
   NEW IEN,ROOT,NODE,STATUS
@@ -635,7 +819,7 @@ VISIBLE(DFN,SOURCE,USER) ;" Check linked TIU status at read time.
   IF STATUS="UNSIGNED",USER>0,+$PIECE($GET(^TIU(8925,IEN,12)),"^",2)=USER QUIT 1
   QUIT 0
   ;
-SOURCE(OUT,DFN,USER,SPEC,VPTR,DATE,NOTE,PENDING) ;" Convert RPC source to internal FileMan form.
+SOURCE(OUT,DFN,USER,SPEC,VPTR,DATE,NOTE,PENDING,BATCHDT) ;" Convert RPC source to internal FileMan form.
   NEW KIND,IEN,NODE,STATUS
   SET NOTE=0,PENDING=0
   IF SPEC="" SET SPEC="P."_USER
@@ -644,7 +828,8 @@ SOURCE(OUT,DFN,USER,SPEC,VPTR,DATE,NOTE,PENDING) ;" Convert RPC source to intern
   . SET OUT(1)="-1^SOURCE must be T.<TIU IEN> or P.<NEW PERSON IEN>"
   IF KIND="P" DO  QUIT
   . IF '$DATA(^VA(200,IEN,0)) SET OUT(1)="-1^Source user not found" QUIT
-  . SET VPTR=IEN_";VA(200,",DATE=$$NOW^XLFDT()
+  . SET VPTR=IEN_";VA(200,",DATE=+$GET(BATCHDT)
+  . IF DATE=0 SET DATE=$$NOW^XLFDT()
   IF KIND'="T" SET OUT(1)="-1^Unknown source type" QUIT
   SET NODE=$GET(^TIU(8925,IEN,0))
   IF +$PIECE(NODE,"^",2)'=DFN SET OUT(1)="-1^Source note not found for this patient" QUIT
@@ -660,7 +845,7 @@ STATUS(NODE) ;" TIU status name.
   QUIT $PIECE($GET(^TIU(8925.6,+$PIECE(NODE,"^",5),0)),"^")
   ;
 VALIDKEY(KEY) ;
-  QUIT ($EXTRACT(KEY)'="@")&(KEY'["^")&(KEY'?.E1C.E)
+  QUIT (KEY'="!")&(KEY'="%__%")&($EXTRACT(KEY)'="@")&(KEY'["^")&(KEY'?.E1C.E)
   ;
 ISIEN(IEN) ;
   QUIT (IEN?1.N)&(IEN=+IEN)&(IEN>0)
@@ -679,6 +864,7 @@ COLLECT(DFN,TABLEIEN,POSITION,TEXT,PUSH) ;" Keep the last discrete value for eac
   . SET LABEL=$$UP^XLFSTR($$TRIM^XLFSTR($GET(DEFS(ITEM,.01))))
   . QUIT:LABEL=""
   . SET SPEC=$PIECE(DEFS(ITEM),"^",2)
+  . IF $PIECE(SPEC,"@")="!"!($PIECE(SPEC,"@")="%__%") QUIT
   . IF SPEC["*@",LABEL'="*" QUIT
   . IF $DATA(MAP(LABEL)),MAP(LABEL)'=SPEC SET MAP(LABEL)="" QUIT
   . SET MAP(LABEL)=SPEC
@@ -694,6 +880,7 @@ COLLECT(DFN,TABLEIEN,POSITION,TEXT,PUSH) ;" Keep the last discrete value for eac
   . SET VALUE=$$TRIM^XLFSTR($EXTRACT(LINE,SEP,$LENGTH(LINE)))
   . QUIT:VALUE=""  QUIT:VALUE=$$WARNTEXT^TMGTIUOT()
   . QUIT:'$$KEYSPEC(SPEC,.KEY,.SECNAME)
+  . QUIT:KEY="!"!(KEY="%__%")
   . SET KEYIEN=$$DISCIEN(DFN,KEY,SECNAME)
   . IF KEYIEN>0 DO
   . . SET KEY=$PIECE($GET(^TMG(22730.5,DFN,1,KEYIEN,0)),"^")
@@ -712,7 +899,8 @@ PUSHNOTE(DFN,NOTE,PUSH,ERRORS) ;" Ensure the values selected from one signed TIU
   FOR  SET KEY=$ORDER(PUSH(KEY)) QUIT:KEY=""  DO
   . SET SECNAME=""
   . FOR  SET SECNAME=$ORDER(PUSH(KEY,SECNAME)) QUIT:SECNAME=""  DO
-  . . ;" An entry already sourced to this completed note takes precedence over copied table text.
+  . . ;" A prior entry from this completed note takes precedence over copied table text.
+  . . ;" Include deleted entries in this check so note reprocessing cannot restore them.
   . . IF COMPLETED DO  QUIT:KEYIEN>0
   . . . SET KEYIEN=$$DISCIEN(DFN,KEY,$EXTRACT(SECNAME,2,999))
   . . . IF KEYIEN>0,'$DATA(^TMG(22730.5,"AD",ADKEY,DFN,KEYIEN)) SET KEYIEN=0
@@ -739,12 +927,29 @@ SCAN1 ;" Report table line items with a named source table in {PRIOR:table|row}.
   . . WRITE !,"  ",$PIECE(NODE,"^"),"  ",DISPLAY
   QUIT
   ;
-SCAN2 ;" Import Provider Team and Echocardiogram values for all patients.
-  NEW DFN,MAXDFN,STARTTIME,LASTUPDATE,DONE,COUNTS
-  IF '$$ISIEN(+$GET(DUZ)) WRITE !,"Set DUZ to the importing user before running SCAN2.",! QUIT
+SCAN2 ;" Set up the remaining imports.
+  NEW ARR
+  ; SET ARR("PROVIDER TEAM")="PROVIDER_TEAM"
+  ; SET ARR("STUDIES")="STUDIES/PROCEDURES"
+  ; SET ARR("FAMILY HX")="FAMILY_HX"
+  SET ARR("SURGERIES")="SURGICAL_HX"
+  DO SCANLST(.ARR)
+  QUIT
+  ;
+SCANLST(ARR) ;" Import the latest saved table for each patient. ARR(table name)=section name.
+  NEW DFN,MAXDFN,STARTTIME,LASTUPDATE,DONE,COUNTS,TABLE,SECTION,TARGETS,TABLEIEN,SECID,ERROR
+  IF '$$ISIEN(+$GET(DUZ)) WRITE !,"Set DUZ to the importing user before running SCANLST.",! QUIT
   IF '$DATA(^VA(200,DUZ,0)) WRITE !,"The importing user was not found.",! QUIT
-  IF '$DATA(^TMG(22730.6,"B","PROVIDER_TEAM")) WRITE !,"Missing PROVIDER_TEAM section.",! QUIT
-  IF '$DATA(^TMG(22730.6,"B","STUDIES/PROCEDURES")) WRITE !,"Missing STUDIES/PROCEDURES section.",! QUIT
+  SET TABLE="",ERROR=0
+  FOR  SET TABLE=$ORDER(ARR(TABLE)) QUIT:TABLE=""  DO
+  . SET SECTION=$GET(ARR(TABLE)),TABLEIEN=+$ORDER(^TMG(22708,"B",TABLE,0))
+  . IF 'TABLEIEN WRITE !,"Table not found: ",TABLE,! SET ERROR=1 QUIT
+  . IF $ORDER(^TMG(22708,"B",TABLE,TABLEIEN))>0 WRITE !,"Duplicate table name: ",TABLE,! SET ERROR=1 QUIT
+  . SET SECID=$$SECIEN(SECTION)
+  . IF SECID'>0 WRITE !,"Missing or ambiguous target section for ",TABLE,": ",SECTION,! SET ERROR=1 QUIT
+  . SET TARGETS(TABLE)=SECID
+  IF ERROR QUIT
+  IF '$DATA(TARGETS) WRITE !,"No tables were selected for import.",! QUIT
   SET MAXDFN=+$ORDER(^DPT("@"),-1)
   IF MAXDFN'>0 WRITE !,"No patients to scan.",! QUIT
   SET STARTTIME=$HOROLOG,LASTUPDATE=STARTTIME,(DFN,DONE)=0
@@ -754,8 +959,9 @@ SCAN2 ;" Import Provider Team and Echocardiogram values for all patients.
   . IF LASTUPDATE'=$HOROLOG DO
   . . DO PROGBAR^TMGUSRI2(DONE,"Importing prior table data",0,MAXDFN,80,STARTTIME)
   . . SET LASTUPDATE=$HOROLOG
-  . DO SCAN2TAB(DFN,"PROVIDER TEAM","PROVIDER_TEAM","",.COUNTS)
-  . DO SCAN2TAB(DFN,"STUDIES","STUDIES/PROCEDURES","ECHOCARDIOGRAM",.COUNTS)
+  . SET TABLE=""
+  . FOR  SET TABLE=$ORDER(TARGETS(TABLE)) QUIT:TABLE=""  DO
+  . . DO SCAN2TAB(DFN,TABLE,TARGETS(TABLE),.COUNTS)
   . SET DONE=DFN
   DO PROGBAR^TMGUSRI2(MAXDFN,"Import complete",0,MAXDFN,80,STARTTIME)
   WRITE !,"Values added: ",+$GET(COUNTS("ADDED")),!
@@ -763,19 +969,21 @@ SCAN2 ;" Import Provider Team and Echocardiogram values for all patients.
   WRITE "Errors: ",+$GET(COUNTS("ERROR")),!
   QUIT
   ;
-SCAN2TAB(DFN,TABLE,SECTION,ONLYKEY,COUNTS) ;" Read the renderer's array and file matching values.
-  NEW ARRAY,OPTION,DROP,KEY,VALUE,OUT
-  SET OPTION("HTML")=0,OPTION("ALL NOTES")=0
-  SET DROP=$$GETTABLX^TMGTIUOJ(DFN,TABLE,.ARRAY,.OPTION)
-  ;" Use the structured pairs. Numbered free-text and !MISC! lines are ignored.
-  SET KEY=""
-  FOR  SET KEY=$ORDER(ARRAY("KEY-VALUE",KEY)) QUIT:KEY=""  DO
-  . QUIT:$$UP^XLFSTR(KEY)="SOURCE-DATE"
-  . IF ONLYKEY'="",$$UP^XLFSTR(KEY)'=ONLYKEY QUIT
-  . SET VALUE=$$TRIM^XLFSTR($GET(ARRAY("KEY-VALUE",KEY)))
-  . QUIT:VALUE=""
+SCAN2TAB(DFN,TABLE,SECID,COUNTS) ;" Parse the saved table from the numbered GETTABLX rows.
+  NEW ARRAY,OPTION,DROP,IDX,LINE,PIVOT,KEY,VALUE,OUT,BATCHDT
+  SET OPTION("HTML")=0,OPTION("ALL NOTES")=0,OPTION("RAW TABLE ROWS")=1
+  SET DROP=$$GETTABLX^TMGTIUOJ(DFN,"["_TABLE_"]",.ARRAY,.OPTION)
+  QUIT:$ORDER(ARRAY(0))'>0
+  SET IDX=0,BATCHDT=$$NOW^XLFDT()
+  FOR  SET IDX=$ORDER(ARRAY(IDX)) QUIT:IDX'>0  DO
+  . SET LINE=$$TRIM^XLFSTR($TRANSLATE($GET(ARRAY(IDX)),$CHAR(9)," ")) QUIT:LINE=""
+  . SET PIVOT=$$ROWPIVOT^TMGTIUO5(LINE),KEY="!",VALUE=LINE
+  . IF PIVOT'="" DO
+  . . SET KEY=$$TRIM^XLFSTR($PIECE(LINE,PIVOT)),VALUE=$$TRIM^XLFSTR($PIECE(LINE,PIVOT,2,999))
+  . . IF KEY="" SET KEY="!"
+  . QUIT:VALUE=""  QUIT:VALUE=$$WARNTEXT^TMGTIUOT()
   . KILL OUT SET OUT(1)="1^OK"
-  . DO SCAN2FILE(.OUT,DFN,SECTION,KEY,VALUE)
+  . DO SCAN2FILE(.OUT,DFN,SECID,KEY,VALUE,BATCHDT)
   . IF +OUT(1)<0 DO  QUIT
   . . SET COUNTS("ERROR")=$GET(COUNTS("ERROR"))+1
   . . WRITE !,"DFN ",DFN," / ",TABLE," / ",KEY,": ",$PIECE(OUT(1),"^",2,999),!
@@ -783,24 +991,16 @@ SCAN2TAB(DFN,TABLE,SECTION,ONLYKEY,COUNTS) ;" Read the renderer's array and file
   . SET COUNTS("ADDED")=$GET(COUNTS("ADDED"))+1
   QUIT
   ;
-SCAN2FILE(OUT,DFN,SECTION,KEY,VALUE) ;" File a distinct value and its section in one transaction.
-  IF $LENGTH(KEY)<2!($LENGTH(KEY)>80)!('$$VALIDKEY(KEY)) SET OUT(1)="-1^Invalid key name" QUIT
-  IF (VALUE["^")!(VALUE="@")!($LENGTH(VALUE)>160)!(VALUE?.E1C.E) DO  QUIT
-  . SET OUT(1)="-1^Value cannot be filed in the discrete VALUE field"
-  NEW NODE,KEYIEN,ENTRY,EXISTS
+SCAN2FILE(OUT,DFN,SECID,KEY,VALUE,BATCHDT) ;" File distinct text in the exact target section.
+  NEW KEYIEN,SOURCE
+  SET KEY=$TRANSLATE(KEY,"^","%"),VALUE=$TRANSLATE(VALUE,"^","%")  ;" Preserve the SETVAL field delimiters.
+  SET SOURCE=DUZ_";VA(200,"
   TSTART *:SERIAL
   DO
-  . SET NODE=$GET(^TMG(22730.5,DFN,0))
-  . IF NODE'="",$PIECE(NODE,"^")'=DFN SET OUT(1)="-1^Table data record does not match the patient" QUIT
-  . SET KEYIEN=$$DISCMATCH(DFN,KEY,""),EXISTS=0,ENTRY=0
-  . IF KEYIEN<0 SET OUT(1)="-1^Duplicate key name" QUIT
-  . IF KEYIEN>0 DO
-  . . FOR  SET ENTRY=$ORDER(^TMG(22730.5,DFN,1,KEYIEN,1,ENTRY)) QUIT:ENTRY'>0  DO  QUIT:EXISTS
-  . . . SET EXISTS=($PIECE($GET(^TMG(22730.5,DFN,1,KEYIEN,1,ENTRY,0)),"^",2)=VALUE)
-  . IF EXISTS=0 DO SETVAL(.OUT,DFN,DUZ,"P."_DUZ_"^"_KEY_"^"_VALUE,0,1)
-  . QUIT:+OUT(1)<0
-  . IF $$SECTION(DFN,KEYIEN)'=SECTION DO RENAMESECT(.OUT,DFN,KEY_"^"_SECTION)
-  . IF EXISTS,+OUT(1)>0 SET OUT(1)="0^Already present"
+  . SET KEYIEN=$SELECT(KEY="!":$$KEYIEN(DFN,"%__%","",SECID),1:$$DISCMATCH(DFN,KEY,"",SECID))
+  . IF KEYIEN<0 SET OUT(1)="-1^Duplicate key name in target section" QUIT
+  . IF KEYIEN>0,$$HASLINE(DFN,KEYIEN,VALUE,BATCHDT,SOURCE) SET OUT(1)="0^Already present" QUIT
+  . DO SETVAL(.OUT,DFN,DUZ,"P."_DUZ_"^"_KEY_"^"_VALUE,1,1,SECID,"APPEND",KEYIEN,BATCHDT)
   IF +OUT(1)<0 TROLLBACK -1
   ELSE  TCOMMIT
   QUIT
